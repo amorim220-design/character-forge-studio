@@ -45,6 +45,18 @@ with sync_playwright() as p, TemporaryDirectory() as folder:
         page.set_input_files("#file", asset)
         page.wait_for_function("name => document.querySelector('#model').textContent === name", arg=asset.name)
         page.click("#front")
-        page.click("#flip")
+        assert page.locator("#clip option").count()==7
+        page.click("#bones")
+        export("#still",256)
+        with page.expect_download(timeout=45000) as output:
+            page.click("#glb")
+        result=Path(folder)/"rigged.glb"
+        output.value.save_as(result)
+        page.set_input_files("#file",result)
+        page.wait_for_selector("text=rigged.glb")
+        assert "21 ossos" in page.inner_text("#report")
+        assert page.locator("#clip option").count()==7
+        page.select_option("#clip",label="Corrida")
+        page.click("#side")
         export("#still",256)
     browser.close()

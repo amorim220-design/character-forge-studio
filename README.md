@@ -1,22 +1,26 @@
-# Character Forge Studio · 0.1.1
+# Character Forge Studio · 0.2.0
 
-Prévia de personagens 3D e criação de sprites 2.5D no navegador. Interface em português. Funciona localmente com WebGL 2.
+Transforme um GLB humanoide estático em um personagem com esqueleto, sete movimentos e sprites transparentes. O processamento ocorre no navegador com WebGL 2. O arquivo original permanece intacto.
 
-## Teste rápido
+## Como usar
 
-Abra CharacterForge.html no Chrome ou Edge. Se estiver usando o código-fonte, rode `npm ci` e `npm run build` com Node.js 22 e abra o arquivo em dist.
+1. Execute `npm ci` e `npm run build` com Node.js 22. Abra `dist/CharacterForge.html` no Chrome ou Edge. Se já recebeu o HTML compilado, basta abri-lo.
+2. Mantenha **Animar ao importar** marcado e use **Importar GLB**. Aguarde o cálculo da malha. O robô inicial é uma demonstração separada.
+3. Escolha respiração, caminhada, corrida, salto, ataque, defesa ou impacto. Pause para selecionar um quadro ou reduza a velocidade para conferir o movimento.
+4. Use **Mostrar ossos** e **Ajustar esqueleto** se a pose estiver incorreta. Escolha braços baixos, A, T ou o perfil específico do samurai com espada. Regule as alturas do ombro e quadril em relação ao corpo. Clique em **Gerar movimentos**. **Voltar ao modelo original** desfaz a aplicação.
+5. Use **Baixar GLB animado** para obter o modelo normalizado com os sete clipes nas velocidades originais. A câmera, a rotação de visualização, os ossos desenhados e a velocidade de prévia não alteram esse arquivo.
+6. Para sprites, escolha a câmera, ajuste o zoom e selecione a quantidade de quadros. A folha PNG contém um ciclo, da esquerda para a direita, de cima para baixo, sem repetir o quadro final. Grade e ossos auxiliares ficam fora da imagem. Para manter o mesmo tamanho entre movimentos, defina o mesmo zoom após selecionar cada clipe.
 
-1. Escolha Marcha e Lateral para ver o Sentinela de perfil.
-2. Ajuste o zoom observando o ciclo inteiro. A borda quadrada indica o recorte.
-3. Escolha 256 px e 16 quadros. Baixe a folha PNG de 1024 × 1024 com quatro colunas e quatro linhas. Leia da esquerda para a direita, de cima para baixo. A grade de chão fica fora da imagem exportada.
-4. Para usar seu próprio modelo, importe um GLB com recursos incorporados, sem Draco ou KTX2. A compressão Meshopt é aceita offline. Se a vista frontal mostrar as costas, use **Girar modelo 180°** antes de exportar. O seletor lista as animações do arquivo. Modelos sem clipes ficam em pose estática.
+## Escopo e limites
 
-A folha amostra um ciclo sem repetir o quadro final. Movimentos que deslocam o personagem podem sair do recorte. Reduza o zoom se necessário. A versão atual não salva a sessão, não cria modelos a partir de fotos e não gera esqueletos. A demonstração é uma animação procedural simples.
+- O cálculo automático usa proporções, conexões entre triângulos e distribuição de pesos entre até quatro ossos por vértice. A altura é normalizada para uma unidade. O movimento ocorre no lugar.
+- Use um humanoide em pé, eixo Y para cima, centrado, com membros separados e voltado para +Z. O perfil do samurai compensa sua orientação específica. A seleção automática desse perfil usa dimensões e número de vértices. Confira a seleção em modelos diferentes.
+- O modelo deve ser autocontido, com pelo menos 50 vértices. Há suporte a Meshopt. Draco, KTX2, instâncias e morph targets não são suportados pelo gerador. Modelos que já têm esqueleto ou animações preservam a reprodução original.
+- Malhas fundidas, acessórios e poses assimétricas podem gerar estiramento e interseções. Não há física independente do tecido, edição individual de pesos ou animação facial. O processamento de modelos grandes pode levar alguns segundos e consumir bastante memória.
+- Para inspecionar um arquivo sem animar, desmarque a opção automática antes da importação.
 
-## Desenvolvimento
+## Testes
 
-Após o build, execute `python smoke.py` com Pillow, Playwright e Chromium no PATH. O teste usa um GLB sintético e verifica dimensões, transparência, margens e movimento do robô.
+Com Python, Pillow, Playwright e Chromium no PATH, rode `python smoke.py` depois do build. Para testar criação e reimportação do esqueleto, use `python smoke.py caminho/modelo.glb` com um humanoide estático. Os modelos de teste particulares não são versionados.
 
-Próximos experimentos sugeridos: salvar configurações de câmera, controlar o deslocamento dos clipes e validar com um personagem humano animado do KAGE.
-
-A renderização usa Three.js. O decodificador Meshopt está incluído. Consulte THREE-LICENSE.txt e MESHOPT-LICENSE.txt. O código do Nobody não foi incorporado.
+Three.js e Meshopt são incluídos no HTML. Consulte THREE-LICENSE.txt e MESHOPT-LICENSE.txt.

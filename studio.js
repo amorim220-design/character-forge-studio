@@ -2,11 +2,95 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { autorig } from "./rig.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { sentinel } from "./sentinel.js";
 const $ = (id) => document.getElementById(id),
   stage = $("stage"),
   status = $("status");
-let renderer;
+let renderer,
+  original,
+  current,
+  helper,
+  assetName,
+  rigged = false;
+const panel = $("rigPanel");
+function refresh() {
+  $("shOut").value = $("sh").value + "%";
+  $("hpOut").value = $("hp").value + "%";
+}
+$("sh").oninput = $("hp").oninput = refresh;
+refresh();
+
+function animate() {
+  try {
+    const data = autorig(
+      original,
+      $("profile").value,
+      +$("hp").value / 100,
+      +$("sh").value / 100,
+    );
+    mount(data.root, assetName, data.clips, null, true);
+    $("clip").selectedIndex = 1;
+    choose();
+    $("side").click();
+  } catch (err) {
+    console.error(err);
+    $("report").textContent = err.message;
+    $("params").open = true;
+  }
+}
+$("apply").onclick = animate;
+$("restore").onclick = () => {
+  mount(original, assetName);
+  $("params").open = true;
+};
+$("bones").onchange = () => {
+  if (helper) helper.visible = $("bones").checked;
+};
+$("glb").onclick = async () => {
+  const src = current,
+    filename = assetName.replace(/\.glb$/i, "") + "-animado.glb";
+  $("glb").disabled = true;
+  status.textContent = "Preparando GLB com todos os movimentos…";
+  try {
+    const paused = playing;
+    play(false);
+    mixer.stopAllAction();
+    const idx = $("clip").selectedIndex,
+      oldPhase = phase;
+    const exp = new GLTFExporter();
+    let result;
+    try {
+      result = await exp.parseAsync(src, {
+        binary: true,
+        animations: clips,
+        trs: true,
+      });
+    } finally {
+      if (src === current) {
+        $("clip").selectedIndex = idx;
+        choose();
+        phase = oldPhase;
+        play(paused);
+      }
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([result], { type: "model/gltf-binary" }),
+    );
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    status.textContent = "GLB animado exportado.";
+  } catch (e) {
+    console.error(e);
+    status.textContent = "Erro ao gerar GLB. Verifique as texturas.";
+  } finally {
+    $("glb").disabled = false;
+  }
+};
+
 try {
   renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
 } catch (e) {
@@ -38,7 +122,9 @@ function view(x, y, z) {
 $("front").onclick = () => view(0, 0, 7);
 $("side").onclick = () => view(-7, 0, 0);
 $("angle").onclick = () => view(4, 1, 7);
-$("flip").onclick = () => { container.rotation.y = container.rotation.y ? 0 : Math.PI; };
+$("flip").onclick = () => {
+  container.rotation.y = container.rotation.y ? 0 : Math.PI;
+};
 scene.add(new T.HemisphereLight(0xf1faff, 0x78849b, 1.7));
 for (const [x, y, z, c, i] of [
   [4, 6, 5, 0xffebdb, 2.3],
@@ -88,18 +174,44 @@ function choose() {
   mixer?.stopAllAction();
   if (clips[n]) mixer.clipAction(clips[n]).play();
   duration = clips[n]?.duration || (n === 1 ? 1 : 3);
+  if (rigged || current.getObjectByName("ForgeRig")) {
+    const zoom =
+      {
+        Ataque: 0.71,
+        Salto: 0.73,
+        Defesa: 0.85,
+        Corrida: 0.83,
+        Caminhada: 0.88,
+        Impacto: 0.85,
+      }[clips[n]?.name] || 0.94;
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    $("zoom").value = Math.round(100 * zoom);
+    $("zoomOut").value = $("zoom").value + "%";
+  }
   play(!!bot || !!clips.length);
 }
 $("clip").onchange = choose;
-function mount(root, name, animations = [], demo = null) {
+function mount(root, name, animations = [], demo = null, generated = false) {
+  root.removeFromParent();
+  root.updateMatrixWorld(true);
+
   const box = new T.Box3().setFromObject(root, true),
     d = box.getSize(new T.Vector3());
   const factor = 1.65 / Math.max(d.x, d.y, d.z);
   if (!Number.isFinite(factor)) throw Error("Modelo vazio");
+  if (helper) {
+    scene.remove(helper);
+    helper.dispose();
+    helper = null;
+  }
   if (container) {
     scene.remove(container);
+    if (current === original) current.removeFromParent();
     container.traverse((o) => {
+      o.skeleton?.dispose();
       o.geometry?.dispose();
+      if (rigged && original) return;
       for (const m of [o.material].flat().filter(Boolean)) {
         for (const value of Object.values(m))
           if (value?.isTexture) value.dispose();
@@ -107,6 +219,8 @@ function mount(root, name, animations = [], demo = null) {
       }
     });
   }
+  current = root;
+  rigged = generated;
   container = new T.Group();
   const offset = new T.Group();
   offset.position.copy(box.getCenter(new T.Vector3())).negate();
@@ -115,6 +229,39 @@ function mount(root, name, animations = [], demo = null) {
   container.scale.setScalar(factor);
   scene.add(container);
   grid.position.y = (-d.y * factor) / 2 - 0.01;
+  let boneCount = 0;
+  root.traverse((o) => {
+    if (o.isBone) boneCount++;
+  });
+  $("bones").checked = false;
+  $("skelLabel").hidden = !boneCount;
+  if (boneCount) {
+    helper = new T.SkeletonHelper(root);
+    helper.visible = false;
+    helper.renderOrder = 100;
+    helper.material.depthTest = false;
+    helper.material.transparent = true;
+    scene.add(helper);
+  }
+  panel.hidden = !original;
+  $("restore").hidden = !generated;
+  $("glb").hidden = !generated;
+  $("mode").textContent = generated
+    ? "AUTO RIG"
+    : demo
+      ? "DEMONSTRAÇÃO"
+      : animations.length
+        ? "ANIMAÇÃO"
+        : "ORIGINAL";
+  $("report").textContent = demo
+    ? "Importe um humanoide em pé para criar o esqueleto e os movimentos."
+    : boneCount +
+      " ossos · " +
+      animations.length +
+      " movimentos" +
+      (generated ? " · " + $("profile").selectedOptions[0].text : "");
+  if (original && !generated) $("params").open = true;
+  if (generated) $("params").open = false;
   bot = demo;
   clips = animations;
   mixer = clips.length ? new T.AnimationMixer(root) : null;
@@ -139,6 +286,7 @@ function mount(root, name, animations = [], demo = null) {
       : "Modelo carregado em pose estática. Este GLB não contém animações.";
 }
 $("demo").onclick = () => {
+  original = null;
   const b = sentinel();
   mount(b.root, "Sentinela 01", [], b);
 };
@@ -154,11 +302,37 @@ $("file").onchange = async (e) => {
       if (!/^(blob:|data:)/.test(url)) throw Error("Recurso externo");
       return url;
     });
-    const glb = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(
-      await file.arrayBuffer(),
-      "",
-    );
+    const glb = await new GLTFLoader(manager)
+      .setMeshoptDecoder(MeshoptDecoder)
+      .parseAsync(await file.arrayBuffer(), "");
+    let count = 0,
+      skinned = false;
+    glb.scene.traverse((o) => {
+      if (o.isMesh) count += o.geometry.attributes.position.count;
+      if (o.isSkinnedMesh) skinned = true;
+    });
+    original = null;
+    assetName = file.name;
     mount(glb.scene, file.name, glb.animations);
+    if (!glb.animations.length && !skinned && count >= 50) {
+      original = glb.scene;
+      const d = new T.Box3().setFromObject(original).getSize(new T.Vector3());
+      $("profile").value =
+        count === 59631 && Math.abs(d.z / d.y - 0.831) < 0.02
+          ? "sam"
+          : d.x / d.y > 0.87
+            ? "tee"
+            : d.x / d.y > 0.59
+              ? "wide"
+              : "down";
+      $("hp").value = 49;
+      $("sh").value = 73.5;
+      refresh();
+      panel.hidden = false;
+      $("restore").hidden = true;
+      $("params").open = true;
+      if ($("auto").checked) animate();
+    }
   } catch (err) {
     console.warn(err);
     status.textContent =
@@ -193,7 +367,10 @@ $("time").oninput = () => {
 let last = performance.now();
 function draw(now) {
   if (playing)
-    phase = (phase + Math.min(0.1, (now - last) / 1000) / duration) % 1;
+    phase =
+      (phase +
+        (Math.min(0.1, (now - last) / 1000) * +$("speed").value) / duration) %
+      1;
   last = now;
   pose(phase);
   const n = +$("count").value,
@@ -212,6 +389,7 @@ async function save(sheet) {
   const ctx = out.getContext("2d");
   try {
     grid.visible = false;
+    if (helper) helper.visible = false;
     renderer.setSize(size, size, false);
     for (let i = 0; i < (sheet ? n : 1); i++) {
       pose(sheet ? i / n : phase);
@@ -224,6 +402,7 @@ async function save(sheet) {
     }
   } finally {
     grid.visible = true;
+    if (helper) helper.visible = $("bones").checked;
     resize();
     pose(phase);
     renderer.render(scene, camera);

@@ -199,6 +199,71 @@
         overflow: visible;
       }
     }
+
+    [hidden] {
+      display: none !important;
+    }
+    details {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 12px;
+      margin: 12px 0;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--mint);
+      font-weight: 600;
+    }
+    #report {
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    #auto {
+      accent-color: var(--mint);
+    }
+    #mode {
+      color: var(--mint);
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    #motion {
+      padding: 15px 22px;
+    }
+    #model {
+      font-size: 16px;
+      max-width: 65%;
+      text-shadow: 0 1px 4px #111;
+    }
+    #speed {
+      width: auto;
+      font-size: 12px;
+    }
+    @media (max-width: 760px) {
+      #motion {
+        padding: 10px;
+      }
+      .row {
+        gap: 6px;
+      }
+      #play {
+        min-width: 74px;
+      }
+      #frame {
+        display: none;
+      }
+      #model {
+        font-size: 12px;
+      }
+      .overlay {
+        top: 8px;
+        left: 10px;
+      }
+      #speed {
+        padding: 9px 3px;
+      }
+    }
   </style>
   <header>
     <svg width="33" height="36" viewBox="0 0 36 36" fill="#86efcb">
@@ -207,7 +272,7 @@
       />
       <path d="M13 15 18 12 34 17 18 24 13 21Z" /></svg
     ><b>Character <em>Forge</em></b
-    ><small>STUDIO / 0.1.1</small
+    ><small>STUDIO / 0.2.0</small
     ><button class="push" id="openFile">＋ Importar GLB</button
     ><input type="file" hidden id="file" accept=".glb" />
   </header>
@@ -215,23 +280,70 @@
     <article>
       <div id="stage">
         <div class="overlay">
-          <small>VISTA 3D</small>
+          <small id="mode">ANIMAÇÃO</small>
           <h2 id="model">Sentinela 01</h2>
         </div>
         <div class="hint">
           Arraste para girar · Use a roda ou a pinça para aproximar
         </div>
       </div>
-      <section>
+      <section id="motion">
         <div class="row">
           <button id="play">Ⅱ Pausar</button
           ><select aria-label="Animação" id="clip"></select
+          ><select id="speed" aria-label="Velocidade">
+            <option value=".25">0,25×</option>
+            <option value=".5">0,5×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.5">1,5×</option>
+            <option value="2">2×</option></select
           ><span id="frame"></span>
         </div>
         <input aria-label="Quadro" type="range" id="time" min="0" value="0" />
       </section>
     </article>
     <aside>
+      <h3>Animar personagem</h3>
+      <div id="report">
+        Importe um humanoide em pé para gerar os movimentos.
+      </div>
+      <label
+        ><input type="checkbox" checked id="auto" /> Animar ao importar</label
+      >
+      <div id="rigPanel" hidden>
+        <details id="params">
+          <summary>Ajustar esqueleto</summary>
+          <label for="profile">Pose original</label
+          ><select id="profile">
+            <option value="down">Braços baixos</option>
+            <option value="wide">Pose A</option>
+            <option value="tee">Pose T</option>
+            <option value="sam">Samurai com espada</option>
+          </select>
+          <label>Altura dos ombros <output id="shOut"></output></label
+          ><input
+            id="sh"
+            type="range"
+            min="65"
+            max="84"
+            step=".5"
+            value="73.5"
+          />
+          <label>Altura do quadril <output id="hpOut"></output></label
+          ><input id="hp" type="range" min="41" max="58" step=".5" value="49" />
+          <button class="full" id="apply">Gerar movimentos</button>
+        </details>
+        <button id="restore" class="full">Voltar ao modelo original</button>
+      </div>
+      <label id="skelLabel" hidden
+        ><input type="checkbox" id="bones" /> Mostrar ossos</label
+      >
+      <p>
+        <button class="primary full" id="glb" hidden>
+          ↓ Baixar GLB animado
+        </button>
+      </p>
+      <hr />
       <h3>Câmera ortográfica</h3>
       <div class="row">
         <button id="front">Frente</button><button id="side">Lateral</button
@@ -256,8 +368,8 @@
       <hr />
       <button class="full" id="demo">Restaurar demonstração</button>
       <p>
-        GLB com texturas incorporadas e suporte a Meshopt. Os arquivos ficam no seu
-        dispositivo.
+        GLB com texturas incorporadas e suporte a Meshopt. Os arquivos ficam no
+        seu dispositivo.
       </p>
     </aside>
   </main>
