@@ -10,7 +10,7 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
   source.traverse((m) => {
     if (m.isMesh) meshes.push(m);
   });
-  if (!meshes.length || meshes.some(m => m.isInstancedMesh))
+  if (!meshes.length || meshes.some((m) => m.isInstancedMesh))
     throw Error("Use uma malha humanoide sem instâncias.");
   const box = new T.Box3().setFromObject(source, true),
     center = box.getCenter(V()),
@@ -103,6 +103,30 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
     );
     sides.push({ s, arm, el, hand, tip, thigh, knee, foot, toe });
   }
+  // Secondary chains on the two scarf tails and tied hair of the sword profile.
+  const chains = [];
+  if (sam)
+    for (const [label, parent, y, z] of [
+      ["Faixa", ch, 0.773, -0.103],
+      ["Pano", ch, 0.747, -0.108],
+      ["Cabelo", head, 0.948, -0.039],
+    ]) {
+      const path = [];
+      for (let i = 0; i < 5; i++) {
+        path.push(
+          bone(
+            label + i,
+            path.at(-1) ?? parent,
+            0,
+            y -
+              i *
+                (label === "Pano" ? 0.042 : label === "Cabelo" ? 0.018 : 0.011),
+            z - i * (label === "Cabelo" ? 0.026 : 0.055),
+          ),
+        );
+      }
+      chains.push(path);
+    }
   root.updateMatrixWorld(true);
   const skeleton = new T.Skeleton(bones);
   const norm = new T.Matrix4()
@@ -126,8 +150,9 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
     }
     // Bake the visible pose into a copy before replacing an empty rig.
     if (m.isSkinnedMesh || m.morphTargetInfluences?.length) {
-      const attr = g.attributes.position, v = V();
-      for (let i=0; i<attr.count; i++) {
+      const attr = g.attributes.position,
+        v = V();
+      for (let i = 0; i < attr.count; i++) {
         m.getVertexPosition(i, v);
         attr.setXYZ(i, v.x, v.y, v.z);
       }
@@ -210,7 +235,8 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
         z < -0.06 &&
         y < 0.51 &&
         abs(y - (0.49 + 0.53 * z)) < 0.045;
-      const cloth = sam && z < -0.145 && y > 0.46;
+      const cloth =
+        sam && ((z < -0.14 && y > 0.46) || (z < -0.085 && y > 0.832));
       if (blade) {
         w(hand, 1);
         continue;
@@ -220,7 +246,16 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
         continue;
       }
       if (cloth) {
-        w(ch, 1);
+        const hair = y > 0.828,
+          chain = chains[hair ? 2 : y > 0.715 + 0.13 * z ? 0 : 1];
+        const u = clamp(
+          (-z - (hair ? 0.085 : 0.14)) / (hair ? 0.018 : 0.054),
+          0,
+          5,
+        );
+        const k = Math.floor(u);
+        w(chain[k - 1] ?? (hair ? head : ch), 1 - (u - k));
+        if (k < 5) w(chain[k], u - k);
         continue;
       }
 
@@ -312,13 +347,17 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
     root.add(mesh);
     mesh.bind(skeleton, new T.Matrix4());
   }
-  return { root, clips: makeClips(bones, pos, sides, profile), skeleton };
+  return {
+    root,
+    clips: makeClips(bones, pos, sides, profile, chains),
+    skeleton,
+  };
 }
-function makeClips(bones, pos, sides, profile) {
+function makeClips(bones, pos, sides, profile, chains) {
   const sam = profile === "sam",
     drop = profile === "tee" ? 1.32 : profile === "wide" ? 0.57 : 0;
   function clip(name, duration, kind) {
-    const frames = 48,
+    const frames = 80,
       times = [],
       rot = bones.map(() => []),
       translations = [];
@@ -330,111 +369,186 @@ function makeClips(bones, pos, sides, profile) {
         moving = run || walk;
       const pulse = (u, w) =>
         abs(t - u) < w ? 0.5 + 0.5 * cos((PI * (t - u)) / w) : 0;
+      const ease = (l, h) => smooth(t, l, h);
       const jump =
-        kind === "jump" ? Math.max(0, sin(PI * clamp((t - 0.22) / 0.54))) : 0;
+        kind === "jump"
+          ? 4 * clamp((t - 0.19) / 0.56) * (1 - clamp((t - 0.19) / 0.56))
+          : 0;
       const squat =
         kind === "jump"
-          ? pulse(0.15, 0.15) + pulse(0.82, 0.17)
+          ? pulse(0.115, 0.115) + 0.89 * pulse(0.807, 0.115)
           : kind === "guard"
-            ? 1
+            ? 0.85
             : 0;
-      const cut = kind === "cut" ? pulse(0.45, 0.31) : 0,
-        wind = kind === "cut" ? pulse(0.19, 0.18) : 0;
-      const hit = kind === "hit" ? pulse(0.32, 0.3) : 0,
+      const cut = kind === "cut" ? ease(0.282, 0.442) - ease(0.575, 0.945) : 0;
+      const wind = kind === "cut" ? ease(0, 0.245) - ease(0.282, 0.415) : 0;
+      const wrist = kind === "cut" ? ease(0.34, 0.47) - ease(0.57, 0.91) : 0;
+      const hit = kind === "hit" ? ease(0.025, 0.178) - ease(0.2, 0.82) : 0,
         guard = kind === "guard" ? 1 : 0;
-      const breath = sin(a) * 0.028;
+      const breath = sin(a) * (moving ? 0.009 : 0.027),
+        cycle = (2 * t) % 1;
+      const sway = moving ? (run ? 0.009 : 0.018) * sin(a) : 0;
+      const drive = run ? 0.28 : walk ? 0.09 : 0;
+      const twist =
+        (moving ? (run ? 0.195 : 0.135) * cos(a - 0.24) : 0) +
+        0.4 * wind -
+        0.54 * cut;
       const q = bones.map(() => new T.Quaternion());
       function turn(j, x = 0, y = 0, z = 0) {
         q[j].setFromEuler(new T.Euler(x, y, z, "YXZ"));
       }
-      let height = pos[0].y - 0.05 * squat + 0.14 * jump;
-      const twist = (moving ? 0.1 * cos(a) : 0) + 0.36 * wind - 0.5 * cut;
-      turn(0, 0, -twist * 0.32);
+      const liftBody = run
+        ? -0.066 + 0.047 * (1 - cos(2 * PI * (cycle - 0.29))) * 0.5
+        : walk
+          ? -0.031 + 0.023 * (1 - cos(2 * PI * (cycle + 0.02))) * 0.5
+          : 0;
+      let height =
+        pos[0].y +
+        liftBody -
+        0.052 * squat +
+        0.14 * jump -
+        0.023 * wind -
+        0.046 * cut -
+        0.035 * hit;
+      const shift = 0.049 * cut - 0.026 * wind - 0.032 * hit;
+      turn(0, 0, moving ? 0 : -twist * 0.23);
       turn(
         1,
-        (run ? 0.25 : walk ? 0.085 : 0) +
-          0.25 * squat -
-          0.27 * hit +
-          0.13 * cut,
-        twist * 0.75,
+        drive +
+          0.23 * squat -
+          0.24 * hit +
+          0.22 * cut -
+          0.085 * wind +
+          0.115 * jump,
+        twist * 0.63,
+        -sway * 1.8,
       );
-      turn(2, breath - 0.06 * jump + 0.1 * hit, twist * 0.65 + 0.04 * sin(a));
-      turn(3, -0.08 * squat - 0.15 * +run, -twist * 0.6);
-      turn(4, -breath + 0.13 * hit, -twist * 0.25);
+      turn(
+        2,
+        breath + 0.11 * hit + 0.075 * wind,
+        twist * 0.46 + 0.026 * sin(a),
+        sway,
+      );
+      turn(3, -0.14 * squat - 0.54 * drive - 0.1 * cut, -twist * 0.68);
+      turn(4, -breath + 0.19 * hit - 0.16 * drive - 0.08 * cut, -twist * 0.28);
+      chains.forEach((chain, c) =>
+        chain.forEach((j, k) => {
+          const lag = (k + 1) * 0.47 + c * 0.8;
+          const wave = sin(a * (moving ? 2 : 1) - lag);
+          const impulse =
+            kind === "cut"
+              ? pulse(0.51 + k * 0.038, 0.16) - pulse(0.3 + k * 0.036, 0.145)
+              : 0;
+          turn(
+            j,
+            (c === 2 ? 0.6 : 1) *
+              ((run ? 0.09 : walk ? 0.047 : 0.025) * wave +
+                0.097 * impulse +
+                0.034 * jump +
+                (c === 1 && run ? 0.078 : 0)),
+            0.042 * cos(a - lag),
+            0.025 * wave,
+          );
+        }),
+      );
       for (const { s, arm, el, hand, thigh, knee, foot } of sides) {
         const right = s < 0,
-          stride = s * cos(a),
-          lift = Math.max(0, -s * sin(a));
-        const swing = moving ? (run ? 0.68 : 0.42) * stride : 0;
-        const raise = right ? 1.04 * wind + 0.74 * cut : 0.55 * cut;
+          u = (t + (right ? 0.5 : 0)) % 1;
+        const swing = moving ? (run ? 0.79 : 0.39) * cos(2 * PI * u - 0.25) : 0;
+        const raise = right
+          ? 0.98 * wind + 0.86 * cut
+          : 0.42 * cut - 0.18 * wind;
         turn(
           arm,
-          swing - raise - 0.58 * guard - 0.54 * jump - 0.12 * hit + breath,
-          right ? -0.44 * cut : 0,
+          swing -
+            raise -
+            0.64 * guard -
+            0.56 * jump -
+            0.21 * hit +
+            breath +
+            (run ? 0.12 : 0),
+          right ? -0.42 * cut : 0,
           s *
             (-drop +
-              0.055 +
-              0.2 * jump +
-              0.22 * hit +
-              0.17 * guard +
-              0.18 * wind),
+              0.062 +
+              0.24 * jump +
+              0.18 * hit +
+              0.13 * guard +
+              0.19 * wind),
         );
+        const elbow = run
+          ? 1.03 - 0.23 * cos(2 * PI * u - 0.6)
+          : walk
+            ? 0.325 - 0.123 * cos(2 * PI * u - 0.54)
+            : 0;
         turn(
           el,
-          -0.11 -
-            (run ? 0.95 : walk ? 0.3 : 0) -
-            guard * 1.05 -
-            0.32 * jump -
-            (right ? 1.14 * wind + 0.18 * cut : 0.74 * cut) -
-            0.53 * hit,
+          -0.12 -
+            elbow -
+            guard * 1.01 -
+            0.39 * jump -
+            (right ? 1.12 * wind + 0.12 * cut : 0.85 * cut) -
+            0.46 * hit,
         );
-        turn(hand, right ? 0.7 * cut - 0.42 * wind : 0);
-        let upper = -0.37 * squat - (right ? 0.85 : 0.39) * jump,
-          lower = 0.83 * squat + 1.12 * jump,
-          ankle = -0.46 * squat + 0.25 * jump;
+        turn(
+          hand,
+          right
+            ? 0.86 * wrist - 0.47 * wind + (run ? 0.32 - 0.23 * swing : 0)
+            : 0.07 * sin(a),
+        );
+        const segment = (p, b) => [
+          Math.hypot(p.y - b.y, b.z - p.z),
+          Math.atan2(p.z - b.z, p.y - b.y),
+        ];
+        const [l1, r1] = segment(pos[thigh], pos[knee]),
+          [l2, r2] = segment(pos[knee], pos[foot]);
+        let reach = pos[foot].z - shift,
+          up = 0,
+          pitch = 0;
         if (moving) {
-          // Solve the two-link chain in the sagittal plane, keeping stance feet level.
-          const segment = (p, b) => [
-            Math.hypot(p.y - b.y, b.z - p.z),
-            Math.atan2(p.z - b.z, p.y - b.y),
-          ];
-          const [l1, r1] = segment(pos[thigh], pos[knee]),
-            [l2, r2] = segment(pos[knee], pos[foot]);
-          const reach = (run ? 0.183 : 0.119) * stride,
-            up = (run ? 0.139 : 0.08) * lift ** 2;
-          const strideHeight = Math.sqrt(
-            Math.max(
-              0.001,
-              (pos[0].y - (sam ? 0.081 : 0.096)) ** 2 - reach ** 2,
-            ),
-          );
-          const down = Math.min(l1 + l2 - 0.002, strideHeight) - up;
-          const bend = Math.acos(
-            clamp(
-              (down * down + reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2),
-              -1,
-              1,
-            ),
-          );
-          const angle =
-            Math.atan2(-reach, down) -
-            Math.atan2(l2 * sin(bend), l1 + l2 * cos(bend));
-          upper = angle - r1;
-          lower = bend + r1 - r2;
-          ankle = -upper - lower + 0.39 * lift;
-          height =
-            pos[0].y -
-            pos[thigh].y +
-            pos[foot].y +
-            strideHeight +
-            (run ? 0.018 : 0) * sin(a) ** 2;
+          // Linear stance in treadmill space. Cubic recovery preserves toe-off velocity.
+          const contact = run ? 0.36 : 0.58,
+            half = run ? 0.146 : 0.116;
+          const v = clamp((u - contact) / (1 - contact));
+          const slope = (-2 * half * (1 - contact)) / contact;
+          reach =
+            u <= contact
+              ? half - (2 * half * u) / contact
+              : -half +
+                2 * half * v * v * (3 - 2 * v) +
+                slope * v * (1 - v) * (1 - 2 * v);
+          const arc = sin(PI * v) ** 2;
+          up = (run ? 0.154 : 0.057) * arc * (1 + 0.53 * cos(PI * v));
+          pitch =
+            (run ? 0.89 : 0.51) * arc * (1 + 0.84 * cos(PI * v)) -
+            0.11 * sin(PI * v) ** 2 * v;
+          if (run)
+            up += 0.027 * (smooth(u, 0.32, 0.44) - smooth(u, 0.46, 0.62));
+          up += 0.083 * Math.max(0, sin(pitch));
+        } else if (jump) {
+          reach += jump * (right ? 0.096 : -0.105);
+          up = (0.14 + (right ? 0.131 : 0.079)) * jump;
+          pitch = 0.37 * jump;
         }
+        const down = height + pos[thigh].y - pos[0].y - pos[foot].y - up;
+        const bend = Math.acos(
+          clamp(
+            (down * down + reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2),
+            -1,
+            1,
+          ),
+        );
+        const angle =
+          Math.atan2(-reach, down) -
+          Math.atan2(l2 * sin(bend), l1 + l2 * cos(bend));
+        const upper = angle - r1,
+          lower = bend + r1 - r2;
         turn(thigh, upper);
         turn(knee, lower);
-        turn(foot, ankle);
+        turn(foot, pitch - upper - lower);
       }
       times.push(t * duration);
-      translations.push(0, height, 0);
+      translations.push(sway, height, shift);
       q.forEach((v, j) => rot[j].push(...v.toArray()));
     }
     const tracks = bones.map(

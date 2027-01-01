@@ -1,3 +1,4 @@
+import { capture, transfer } from "./transfer.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -14,6 +15,8 @@ let renderer,
   helper,
   assetName,
   rigged = false;
+let undoStack = [],
+  task;
 const panel = $("rigPanel");
 function refresh() {
   $("shOut").value = $("sh").value + "%";
@@ -58,6 +61,7 @@ $("bones").onchange = () => {
   if (helper) helper.visible = $("bones").checked;
 };
 $("glb").onclick = async () => {
+  if (+$("delta").value) $("key").click();
   const src = current,
     filename = assetName.replace(/\.glb$/i, "") + "-animado.glb";
   $("glb").disabled = true;
@@ -175,21 +179,45 @@ function play(v) {
 $("play").onclick = () => play(!playing);
 function pose(t) {
   if (bot) bot.pose(t, $("clip").selectedIndex === 1);
-  else if (mixer) mixer.setTime(t * duration);
+  else if (mixer) {
+    mixer.setTime(t * duration);
+    if (+$("delta").value && !$("tools").hidden) {
+      const tr = clips[$("clip").selectedIndex].tracks.find(
+        (tr) => tr.name === $("joint").value,
+      );
+      const obj = current.getObjectByName(tr.name.split(".")[0]);
+      obj.quaternion
+        .fromArray(tr.createInterpolant().evaluate(t * duration))
+        .multiply(adjustment(1));
+    }
+  }
 }
 function choose() {
   phase = 0;
+  resetDelta();
   const n = $("clip").selectedIndex;
   mixer?.stopAllAction();
   if (clips[n]) mixer.clipAction(clips[n]).play();
   duration = clips[n]?.duration || (n === 1 ? 1 : 3);
-  if (rigged || current.getObjectByName("ForgeRig")) {
+  const forge = rigged || !!current.getObjectByName("ForgeRig");
+  $("tools").hidden = !(forge && clips.length);
+  if (forge && clips.length) {
+    $("glb").hidden = false;
+    const prior = $("joint").value;
+    $("joint").replaceChildren(
+      ...clips[n].tracks
+        .filter((tr) => tr.name.endsWith(".quaternion"))
+        .map((tr) => new Option(tr.name.split(".")[0], tr.name)),
+    );
+    if ([...$("joint").options].some((op) => op.value === prior))
+      $("joint").value = prior;
+
     const zoom =
       {
-        Ataque: 0.71,
-        Salto: 0.73,
+        Ataque: 0.68,
+        Salto: 0.71,
         Defesa: 0.85,
-        Corrida: 0.83,
+        Corrida: 0.77,
         Caminhada: 0.88,
         Impacto: 0.85,
       }[clips[n]?.name] || 0.94;
@@ -228,6 +256,9 @@ function mount(root, name, animations = [], demo = null, generated = false) {
       }
     });
   }
+  task?.abort();
+  undoStack = [];
+  $("result").textContent = "";
   current = root;
   rigged = generated;
   container = new T.Group();
@@ -254,7 +285,8 @@ function mount(root, name, animations = [], demo = null, generated = false) {
   }
   notice();
   $("generate").hidden = !original || generated;
-  if (original && !generated) notice("Modelo original. Toque em Animar agora para criar os movimentos.");
+  if (original && !generated)
+    notice("Modelo original. Toque em Animar agora para criar os movimentos.");
   panel.hidden = !original;
   $("restore").hidden = !generated;
   $("glb").hidden = !generated;
@@ -310,7 +342,7 @@ $("file").onchange = async (e) => {
   e.target.value = "";
   await importModel(file);
 };
-async function importModel(file, bundled=false) {
+async function importModel(file, bundled = false) {
   notice("Abrindo o personagem…");
   try {
     const manager = new T.LoadingManager();
@@ -330,8 +362,11 @@ async function importModel(file, bundled=false) {
     original = null;
     assetName = file.name;
     mount(glb.scene, file.name, glb.animations);
-    if (glb.animations.length && (bundled || current.getObjectByName("ForgeRig"))) {
-      const walk = clips.findIndex(c => c.name === "Caminhada");
+    if (
+      glb.animations.length &&
+      (bundled || current.getObjectByName("ForgeRig"))
+    ) {
+      const walk = clips.findIndex((c) => c.name === "Caminhada");
       if (walk >= 0) {
         $("clip").selectedIndex = walk;
         choose();
@@ -358,8 +393,16 @@ async function importModel(file, bundled=false) {
       $("params").open = true;
       $("generate").hidden = false;
       if ($("auto").checked && count >= 50) animate();
-      else notice(count < 50 ? "Poucos vértices para identificar um corpo. Use um humanoide em pé." : "Animação automática desligada. Toque em Animar agora.");
-      if (skinned && rigged) notice("O esqueleto sem movimentos foi substituído nesta cópia. O original foi preservado.");
+      else
+        notice(
+          count < 50
+            ? "Poucos vértices para identificar um corpo. Use um humanoide em pé."
+            : "Animação automática desligada. Toque em Animar agora.",
+        );
+      if (skinned && rigged)
+        notice(
+          "O esqueleto sem movimentos foi substituído nesta cópia. O original foi preservado.",
+        );
     } else if (!glb.animations.length) {
       notice("O arquivo não contém uma malha de personagem.");
     }
@@ -368,7 +411,7 @@ async function importModel(file, bundled=false) {
     status.textContent =
       "Falha ao abrir. Use GLB autocontido sem Draco ou KTX2.";
   }
-    if (status.textContent.startsWith("Falha")) notice(status.textContent);
+  if (status.textContent.startsWith("Falha")) notice(status.textContent);
 }
 function settings() {
   const size = +$("size").value;
@@ -392,6 +435,7 @@ function settings() {
 $("size").onchange = $("count").oninput = settings;
 settings();
 $("time").oninput = () => {
+  resetDelta();
   play(false);
   phase = $("time").value / $("count").value;
 };
@@ -413,6 +457,7 @@ function draw(now) {
 }
 requestAnimationFrame(draw);
 async function save(sheet) {
+  if (+$("delta").value) $("key").click();
   const { size, n, cols, rows } = settings();
   const out = document.createElement("canvas");
   out.width = size * (sheet ? cols : 1);
@@ -462,10 +507,140 @@ for (const id of ["sheet", "still"])
 
 const bundled = $("samuraiData");
 if (bundled) {
-  const bytes = Uint8Array.from(atob(bundled.textContent.trim()), c=>c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(bundled.textContent.trim()), (c) =>
+    c.charCodeAt(0),
+  );
   bundled.remove();
   $("openFile").disabled = $("demo").disabled = true;
   importModel(new File([bytes], "Samurai.glb"), true).finally(() => {
     $("openFile").disabled = $("demo").disabled = false;
   });
+}
+
+function resetDelta() {
+  $("delta").value = 0;
+  $("degrees").value = "0°";
+}
+function adjustment(scale) {
+  const axis = new T.Vector3();
+  axis[$("axis").value] = 1;
+  return new T.Quaternion().setFromAxisAngle(
+    axis,
+    (+$("delta").value * scale * Math.PI) / 180,
+  );
+}
+function replaceClip(i, clip, t) {
+  const z = camera.zoom;
+  mixer.stopAllAction();
+  mixer.uncacheClip(clips[i]);
+  clips[i] = clip;
+  $("clip").selectedIndex = i;
+  choose();
+  play(false);
+  phase = t;
+  camera.zoom = z;
+  camera.updateProjectionMatrix();
+  $("zoom").value = z * 100;
+  $("zoomOut").value = $("zoom").value + "%";
+  pose(phase);
+}
+$("delta").oninput = () => {
+  play(false);
+  $("degrees").value = $("delta").value + "°";
+};
+$("axis").onchange = $("joint").onchange = resetDelta;
+$("play").onclick = () => {
+  if (+$("delta").value) $("key").click();
+  play(!playing);
+};
+$("key").onclick = () => {
+  if (!+$("delta").value) return;
+  const i = $("clip").selectedIndex,
+    clip = clips[i].clone(),
+    idx = clip.tracks.findIndex((t) => t.name === $("joint").value);
+  const track = clip.tracks[idx],
+    originalTrack = track.createInterpolant(),
+    values = [],
+    times = [];
+  const steps = Math.max(100, track.times.length - 1);
+  for (let j = 0; j <= steps; j++) {
+    const u = j / steps,
+      d = Math.abs(u - phase),
+      w = Math.max(0, 1 - Math.min(d, 1 - d) / 0.14);
+    const q = new T.Quaternion().fromArray(
+      originalTrack.evaluate(u * duration),
+    );
+    q.multiply(adjustment(w * w * (3 - 2 * w)));
+    times.push(u * duration);
+    values.push(...q.toArray());
+  }
+  clip.tracks[idx] = new T.QuaternionKeyframeTrack(track.name, times, values);
+  undoStack.push([i, clips[i], phase]);
+  if (undoStack.length > 30) undoStack.shift();
+  replaceClip(i, clip, phase);
+  status.textContent = "Correção aplicada ao movimento.";
+};
+$("undo").onclick = () => {
+  if (undoStack.length) replaceClip(...undoStack.pop());
+  else resetDelta();
+};
+$("videoTools").hidden = !$("poseModel");
+$("cancel").onclick = () => task?.abort();
+for (const [id, btn] of [
+  ["movie", "videoBtn"],
+  ["donor", "donorBtn"],
+]) {
+  $(btn).onclick = () => $(id).click();
+  $(id).onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    e.target.value = "";
+    const target = current,
+      report = (s) => {
+        $("result").textContent = s;
+      };
+    task = new AbortController();
+    $("donorBtn").disabled = $("videoBtn").disabled = true;
+    $("cancel").hidden = id !== "movie";
+    play(false);
+    try {
+      let extra;
+      if (id === "movie")
+        extra = [await capture(f, target, report, task.signal)];
+      else {
+        const manager = new T.LoadingManager().setURLModifier((url) => {
+          if (!/^(blob:|data:)/.test(url))
+            throw Error("Use um GLB autocontido.");
+          return url;
+        });
+        const data = await new GLTFLoader(manager)
+          .setMeshoptDecoder(MeshoptDecoder)
+          .parseAsync(await f.arrayBuffer(), "");
+        extra = transfer(data, target);
+      }
+      if (target !== current || task.signal.aborted) return;
+      const n = clips.length;
+      for (const c of extra) {
+        while (clips.some((a) => a.name === c.name)) c.name += " +";
+        clips.push(c);
+        $("clip").add(new Option(c.name));
+      }
+      $("clip").selectedIndex = n;
+      choose();
+      $("report").textContent = $("report").textContent.replace(
+        /\d+ movimentos/,
+        clips.length + " movimentos",
+      );
+      report(
+        extra.length + " movimento(s) adicionado(s). Baixe o GLB para salvar.",
+      );
+    } catch (e) {
+      if (target === current)
+        report(task.signal.aborted ? "Captura cancelada." : e.message);
+      console.warn(e);
+    } finally {
+      $("donorBtn").disabled = $("videoBtn").disabled = false;
+      $("cancel").hidden = true;
+    }
+  };
 }

@@ -272,7 +272,7 @@
       />
       <path d="M13 15 18 12 34 17 18 24 13 21Z" /></svg
     ><b>Character <em>Forge</em></b
-    ><small>STUDIO / 0.2.1</small
+    ><small>STUDIO / 0.3.0</small
     ><button class="push" id="openFile">＋ Importar GLB</button
     ><input type="file" hidden id="file" accept=".glb" />
   </header>
@@ -288,8 +288,20 @@
         </div>
       </div>
       <section id="motion">
-        <div id="notice" role="status" hidden style="margin-bottom:8px;color:#ffe299;font-size:13px"></div>
-        <button id="generate" hidden class="primary full" style="margin-bottom:10px">Animar agora</button>
+        <div
+          id="notice"
+          role="status"
+          hidden
+          style="margin-bottom: 8px; color: #ffe299; font-size: 13px"
+        ></div>
+        <button
+          id="generate"
+          hidden
+          class="primary full"
+          style="margin-bottom: 10px"
+        >
+          Animar agora
+        </button>
         <div class="row">
           <button id="play">Ⅱ Pausar</button
           ><select aria-label="Animação" id="clip"></select
@@ -346,6 +358,53 @@
         </button>
       </p>
       <hr />
+      <div id="tools" hidden>
+        <details>
+          <summary>Editar movimento</summary>
+          <p>
+            Pause no quadro que deseja corrigir. O ajuste diminui gradualmente
+            nos quadros vizinhos.
+          </p>
+          <label for="joint">Articulação</label
+          ><select id="joint"></select>
+          <label for="axis">Eixo local</label
+          ><select id="axis">
+            <option value="x">Flexão · X</option>
+            <option value="y">Rotação · Y</option>
+            <option value="z">Inclinação · Z</option>
+          </select>
+          <label>Correção <output id="degrees">0°</output></label
+          ><input type="range" id="delta" min="-70" max="70" value="0" />
+          <div class="row">
+            <button id="key">Aplicar</button><button id="undo">Desfazer</button>
+          </div>
+          <p>Salve os ajustes no GLB animado.</p>
+        </details>
+        <details>
+          <summary>Transferir animação</summary>
+          <p>
+            Use os movimentos de outro GLB Forge ou de um humanoide com nomes
+            Mixamo.
+          </p>
+          <button class="full" id="donorBtn">Escolher GLB de referência</button
+          ><input type="file" id="donor" accept=".glb" hidden />
+          <div id="videoTools">
+            <p>
+              Captura experimental · até 10 s. Uma pessoa de frente, corpo
+              inteiro. Processamento local.
+            </p>
+            <button class="full" id="videoBtn">Capturar de vídeo</button
+            ><input type="file" id="movie" accept="video/*" hidden /><button
+              id="cancel"
+              hidden
+            >
+              Cancelar captura
+            </button>
+          </div>
+          <p id="result" role="status"></p>
+        </details>
+        <hr />
+      </div>
       <h3>Câmera ortográfica</h3>
       <div class="row">
         <button id="front">Frente</button><button id="side">Lateral</button
