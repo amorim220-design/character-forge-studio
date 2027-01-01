@@ -264,6 +264,75 @@
         padding: 9px 3px;
       }
     }
+
+    #jointLayer {
+      position: absolute;
+      z-index: 4;
+      touch-action: none;
+      overflow: visible;
+    }
+    #jointLayer circle {
+      fill: #90f5d5;
+      stroke: #173d38;
+      stroke-width: 2;
+      cursor: grab;
+    }
+    #jointLayer line {
+      stroke: #94f7d6;
+      stroke-width: 2;
+      pointer-events: none;
+    }
+    #jointLayer circle[data-selected="true"] {
+      fill: #ffaf6b;
+      stroke: #402b19;
+    }
+    #jointBar {
+      padding: 10px 14px;
+      background: #1b2024;
+    }
+    #jointBar .row {
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 6px 0;
+    }
+    #jointBar button {
+      font-size: 13px;
+      padding: 9px;
+    }
+    #jointInfo {
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    #source {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+    }
+    body.adjust #motion,
+    body.adjust .hint,
+    body.adjust .overlay,
+    body.adjust aside {
+      display: none;
+    }
+    body.adjust main {
+      grid-template-columns: 1fr;
+      max-width: 1050px;
+      margin: auto;
+    }
+    body.adjust article {
+      min-height: 0;
+    }
+    #markerHelp {
+      font-size: 12px;
+      color: #b8bec4;
+    }
+    @media (max-width: 760px) {
+      body.adjust #stage {
+        height: 58dvh;
+      }
+      body.adjust main {
+        min-height: 0;
+      }
+    }
   </style>
   <header>
     <svg width="33" height="36" viewBox="0 0 36 36" fill="#86efcb">
@@ -272,7 +341,7 @@
       />
       <path d="M13 15 18 12 34 17 18 24 13 21Z" /></svg
     ><b>Character <em>Forge</em></b
-    ><small>STUDIO / 0.3.0</small
+    ><small>STUDIO / 0.4.0</small
     ><button class="push" id="openFile">＋ Importar GLB</button
     ><input type="file" hidden id="file" accept=".glb" />
   </header>
@@ -280,11 +349,27 @@
     <article>
       <div id="stage">
         <div class="overlay">
-          <small id="mode">ANIMAÇÃO</small>
+          <small id="source" style="display: block; color: #9ffddd"></small
+          ><small id="mode">ANIMAÇÃO</small>
           <h2 id="model">Sentinela 01</h2>
         </div>
         <div class="hint">
           Arraste para girar · Use a roda ou a pinça para aproximar
+        </div>
+      </div>
+      <div id="jointBar" hidden>
+        <div id="jointInfo">
+          Arraste os pontos. Use o perfil para ajustar a profundidade.
+        </div>
+        <div class="row">
+          <button id="jFront">Frente</button><button id="jSide">Perfil</button
+          ><button id="jReset">Redefinir</button
+          ><button id="jCancel">Cancelar</button
+          ><button class="primary" id="jConfirm">Confirmar esqueleto</button>
+        </div>
+        <div id="markerHelp">
+          D e E indicam os lados do personagem. Confirmar recria pesos e clipes.
+          Salve edições anteriores no GLB antes de recalcular.
         </div>
       </div>
       <section id="motion">
@@ -324,7 +409,19 @@
       <label
         ><input type="checkbox" checked id="auto" /> Animar ao importar</label
       >
+      <label
+        ><input type="checkbox" id="review" /> Ajustar juntas antes de
+        animar</label
+      >
+      <label
+        ><input id="ground" checked type="checkbox" /> Chão em movimento</label
+      >
+      <label
+        ><input id="reserve" type="checkbox" /> Usar movimentos de
+        reserva</label
+      >
       <div id="rigPanel" hidden>
+        <p><button class="full" id="jOpen">Ajustar juntas por toque</button></p>
         <details id="params">
           <summary>Ajustar esqueleto</summary>
           <label for="profile">Pose original</label
@@ -432,6 +529,18 @@
         GLB com texturas incorporadas e suporte a Meshopt. Os arquivos ficam no
         seu dispositivo.
       </p>
+      <details>
+        <summary>Origem dos movimentos</summary>
+        <p>
+          CMU Graphics Lab · 02_01 caminhada, 09_01 corrida, 16_01 salto, 140_07
+          repouso, 02_07 espada. Conversão BVH de Bruce Hahne. Defesa e impacto
+          são procedurais.
+        </p>
+        <p>
+          The data used in this project was obtained from mocap.cs.cmu.edu. The
+          database was created with funding from NSF EIA-0196217.
+        </p>
+      </details>
     </aside>
   </main>
   <footer role="status" id="status">Preparando visualização 3D…</footer>

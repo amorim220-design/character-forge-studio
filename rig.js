@@ -1,10 +1,18 @@
+import { retarget, travelFor, sourceOf } from "./mocap.js";
 import * as T from "three";
 const V = (...v) => new T.Vector3(...v),
   clamp = (x, l = 0, h = 1) => Math.min(h, Math.max(l, x));
 const smooth = (x, l, h) => T.MathUtils.smoothstep(x, l, h);
 const { sin, cos, PI, abs } = Math;
 // Work in units of body height. Bones are neutral in model space.
-export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
+export function autorig(
+  source,
+  profile,
+  hip = 0.49,
+  shoulder = 0.735,
+  edits = {},
+  reserve = false,
+) {
   const meshes = [];
   source.updateMatrixWorld(true);
   source.traverse((m) => {
@@ -25,7 +33,7 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
   root.name = "ForgeRig";
   function bone(name, parent, x, y, z) {
     const b = new T.Bone(),
-      p = V(x, y, z);
+      p = edits[name] ? V(...edits[name]) : V(x, y, z);
     b.name = name;
     b.position.copy(p);
     if (parent >= 0) {
@@ -127,6 +135,11 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
       }
       chains.push(path);
     }
+  hip = pos[0].y;
+  shoulder = (pos[sides[0].arm].y + pos[sides[1].arm].y) / 2;
+  for (let i = 1; i < bones.length; i++)
+    if (bones[i].position.length() < 0.008)
+      throw Error("Separe as juntas que ficaram sobrepostas.");
   root.updateMatrixWorld(true);
   const skeleton = new T.Skeleton(bones);
   const norm = new T.Matrix4()
@@ -166,6 +179,7 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
     if (!g.attributes.normal) g.computeVertexNormals();
     const p = g.attributes.position,
       N = p.count;
+    for (const side of sides) side.sole ??= [];
     const indices = new Uint16Array(N * 4),
       weights = new Float32Array(N * 4);
     // Weld UV seams for weight diffusion along actual triangle edges.
@@ -213,6 +227,11 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
         if (i >= 0) flood(i, 0.605, s);
       }
     }
+    const rigid = new Int16Array(vertices.length).fill(-1);
+    const swordZone = new Uint8Array(vertices.length);
+    const helmet = /helmet|elmo|capacete/i.test(m.name);
+    const weapon = /sword|espada|katana|blade/i.test(m.name);
+    const plate = /chestplate|peitoral|breastplate/i.test(m.name);
     const B = bones.length,
       L = vertices.length;
     let field = new Float32Array(B * L),
@@ -222,6 +241,7 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
         { x, y, z } = v,
         a = abs(x),
         { arm, el, hand, thigh, knee, foot } = sides[+(x > 0)];
+      if (y < 0.083) sides[+(x > 0)].sole.push(v);
       const w = (j, n) => (field[i * B + j] += n);
       const blade =
         region[i] === -1 &&
@@ -237,6 +257,20 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
         abs(y - (0.49 + 0.53 * z)) < 0.045;
       const cloth =
         sam && ((z < -0.14 && y > 0.46) || (z < -0.085 && y > 0.832));
+      if (helmet || plate || weapon)
+        rigid[i] = helmet ? head : plate ? ch : sides[0].hand;
+      if (sam) {
+        if (region[i] === -1 && (z > 0.041 || (z < -0.058 && y < 0.49)))
+          swordZone[i] = 1;
+        if (swordZone[i] || (region[i] === -1 && y < 0.43))
+          rigid[i] = sides[0].hand;
+        else if (sheath) rigid[i] = pelvis;
+        else if (y > 0.826 && z > -0.078) rigid[i] = head;
+        else if (y > 0.631 && y < 0.736 && a < 0.086 && z > 0.04) rigid[i] = ch;
+        else if (y > 0.652 && y < 0.727 && a > 0.155 && z > -0.07)
+          rigid[i] = arm;
+        else if (region[i] && y > 0.487 && y < 0.55) rigid[i] = el;
+      }
       if (blade) {
         w(hand, 1);
         continue;
@@ -288,7 +322,7 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
       }
       const high = smooth(y, hip - 0.01, hip + 0.115),
         chest = smooth(y, shoulder - 0.15, shoulder - 0.04);
-      const cranial = smooth(y, shoulder + 0.02, shoulder + 0.115),
+      const cranial = smooth(y, pos[neck].y - 0.025, pos[neck].y + 0.07),
         face = smooth(y, shoulder + 0.06, shoulder + 0.112);
       const body = 1 - aw;
       const lower = body * (1 - high),
@@ -299,12 +333,14 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
       w(head, upper * chest * cranial * face);
       const leg = lower * (1 - smooth(y, hip - 0.17, hip));
       w(pelvis, lower - leg);
-      const side = sam ? x + 0.41 * z : x;
+      const side =
+        (sam ? x + 0.41 * z : x) -
+        (pos[sides[0].knee].x + pos[sides[1].knee].x) * 0.45;
       const share = smooth(side, -0.03, 0.03);
       for (const l of sides) {
         const q = leg * (l.s > 0 ? share : 1 - share),
-          k = smooth(y, hip * 0.49 - 0.055, hip * 0.49 + 0.055),
-          ank = smooth(y, 0.044, 0.1);
+          k = smooth(y, pos[l.knee].y - 0.055, pos[l.knee].y + 0.055),
+          ank = smooth(y, pos[l.foot].y - 0.02, pos[l.foot].y + 0.036);
         w(l.thigh, q * k);
         w(l.knee, q * (1 - k) * ank);
         w(l.foot, q * (1 - k) * (1 - ank));
@@ -325,6 +361,11 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
     }
     for (let i = 0; i < N; i++) {
       const start = i * 4;
+      if (rigid[ids[i]] >= 0) {
+        indices[start] = rigid[ids[i]];
+        weights[start] = 1;
+        continue;
+      }
       for (let j = 0; j < B; j++) {
         const val = field[ids[i] * B + j];
         if (val <= weights[start + 3]) continue;
@@ -338,6 +379,56 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
         indices[k] = j;
       }
     }
+    // Split the exposed blade and hilt from the fused fist. Keep every source face.
+    if ((sam || weapon) && !Array.isArray(m.material)) {
+      const body = [],
+        blade = [],
+        count = g.index?.count ?? N;
+      for (let k = 0; k < count; k += 3) {
+        const tri = [0, 1, 2].map((j) =>
+          g.index ? g.index.getX(k + j) : k + j,
+        );
+        if (weapon || tri.some((i) => swordZone[ids[i]])) {
+          for (const i of tri) {
+            indices[i * 4] = sides[0].hand;
+            indices.fill(0, i * 4 + 1, i * 4 + 4);
+            weights.fill(0, i * 4, i * 4 + 4);
+            weights[i * 4] = 1;
+          }
+          blade.push(...tri);
+        } else body.push(...tri);
+      }
+      if (blade.length) {
+        const geo = new T.BufferGeometry();
+        const used = [...new Set(blade)],
+          remap = new Map(used.map((v, i) => [v, i]));
+        for (const key of [
+          "position",
+          "normal",
+          "tangent",
+          "uv",
+          "uv1",
+          "color",
+        ]) {
+          const attr = g.getAttribute(key);
+          if (!attr) continue;
+          const values = new Float32Array(used.length * attr.itemSize);
+          used.forEach((idx, i) => {
+            for (let c = 0; c < attr.itemSize; c++)
+              values[i * attr.itemSize + c] = attr.getComponent(idx, c);
+          });
+          geo.setAttribute(key, new T.BufferAttribute(values, attr.itemSize));
+        }
+        geo.setIndex(blade.map((i) => remap.get(i)));
+        geo.translate(...pos[sides[0].hand].clone().negate().toArray());
+        const sword = new T.Mesh(geo, m.material);
+        sword.name = "Espada";
+        bones[sides[0].hand].add(sword);
+        if (!body.length) continue;
+        g.setIndex(body);
+        g.clearGroups();
+      }
+    }
     g.setAttribute("skinIndex", new T.Uint16BufferAttribute(indices, 4));
     g.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
     const mesh = new T.SkinnedMesh(g, m.material);
@@ -347,10 +438,31 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
     root.add(mesh);
     mesh.bind(skeleton, new T.Matrix4());
   }
+  const fallback = makeClips(bones, pos, sides, profile, chains);
+  const clips = reserve
+    ? fallback
+    : retarget(bones, pos, sides, fallback, profile);
+  root.userData.forge = {
+    version: "0.4",
+    profile,
+    hip,
+    mocap: !reserve,
+    distances: Object.fromEntries(
+      clips.map((c) => [c.name, reserve ? 0 : travelFor(c.name, hip)]),
+    ),
+    sources: reserve
+      ? {}
+      : Object.fromEntries(
+          clips.map((c) => [c.name, sourceOf(c.name) || "reserva"]),
+        ),
+  };
   return {
     root,
-    clips: makeClips(bones, pos, sides, profile, chains),
+    clips,
     skeleton,
+    bindPoints: Object.fromEntries(
+      bones.map((b, i) => [b.name, pos[i].toArray()]),
+    ),
   };
 }
 function makeClips(bones, pos, sides, profile, chains) {

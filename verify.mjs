@@ -15,6 +15,16 @@ const { scene, animations } = await new GLTFLoader().parseAsync(
   a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength),
   "",
 );
+const meta = scene.getObjectByName("ForgeRig").userData.forge;
+assert(meta.mocap);
+assert.equal(
+  Object.values(meta.sources).filter((v) => v !== "reserva").length,
+  5,
+);
+if (meta.profile === "sam") {
+  assert.equal(scene.getObjectByName("Espada").parent.name, "MaoD");
+  assert.equal(j.skins[0].joints.length, 36);
+}
 const mixer = new T.AnimationMixer(scene);
 for (const c of animations.slice(0, 7)) {
   const flight = [],
@@ -60,13 +70,28 @@ for (const c of animations.slice(0, 7)) {
     min.push(ground);
     max.push(top);
     if (ground > 0.005) flight.push(i);
-    for (const [idx, name] of ["PeE", "PeD"].entries()) {
+    for (const [idx, name] of ["PeD", "PeE"].entries()) {
       const f = scene.getObjectByName(name).getWorldPosition(v);
       const u = (i / 80 + idx * 0.5) % 1;
-      if (u < (c.name === "Corrida" ? 0.3 : 0.56))
+      if (u < (c.name === "Corrida" ? 0.15 : 0.485))
         stance[idx].push(
-          f.z + u * (c.name === "Corrida" ? 0.292 / 0.36 : 0.232 / 0.58),
+          f.z +
+            u *
+              scene.getObjectByName("ForgeRig").userData.forge.distances[
+                c.name
+              ],
         );
+    }
+  }
+  if (meta.profile === "sam") {
+    assert(Math.min(...min) > -0.002, c.name + " atravessou o chão");
+    if (c.name === "Caminhada" || c.name === "Corrida") {
+      for (const samples of stance)
+        assert(
+          Math.max(...samples) - Math.min(...samples) < 0.001,
+          "Apoio fora da tolerância",
+        );
+      assert(c.name === "Caminhada" ? flight.length === 0 : flight.length > 0);
     }
   }
   console.log(

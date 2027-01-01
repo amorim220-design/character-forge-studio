@@ -15,6 +15,10 @@ let renderer,
   helper,
   assetName,
   rigged = false;
+let bindPoints = {},
+  edits = {},
+  editing = false,
+  floorTime = 0;
 let undoStack = [],
   task;
 const panel = $("rigPanel");
@@ -33,18 +37,25 @@ $("generate").onclick = animate;
 $("auto").onchange = () => {
   if ($("auto").checked && original && !rigged) animate();
 };
-function animate() {
+function animate(review = false) {
   try {
     const data = autorig(
       original,
       $("profile").value,
       +$("hp").value / 100,
       +$("sh").value / 100,
+      edits,
+      $("reserve").checked,
     );
+    bindPoints = data.bindPoints;
     mount(data.root, assetName, data.clips, null, true);
-    $("clip").selectedIndex = 1;
+    $("clip").selectedIndex = data.clips.findIndex(
+      (c) => c.name === "Caminhada",
+    );
     choose();
     $("side").click();
+    if (review === true) openJoints();
+    return true;
   } catch (err) {
     console.error(err);
     notice("Não foi possível animar. " + err.message);
@@ -88,6 +99,7 @@ $("glb").onclick = async () => {
         play(paused);
       }
     }
+    result = cleanGLB(result);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
       new Blob([result], { type: "model/gltf-binary" }),
@@ -152,6 +164,19 @@ const grid = new T.GridHelper(24, 48, 0x69818c, 0x53616a);
 grid.material.transparent = true;
 grid.material.opacity = 0.42;
 scene.add(grid);
+const belt = new T.Group();
+grid.add(belt);
+const ticks = new T.MeshBasicMaterial({
+  color: 0x8ea5b2,
+  transparent: true,
+  opacity: 0.72,
+});
+for (let i = -20; i <= 20; i++) {
+  const tick = new T.Mesh(new T.BoxGeometry(0.015, 0.012, 0.024), ticks);
+  tick.position.set(-0.55, -0.013, i * 0.25);
+  belt.add(tick);
+}
+
 function resize() {
   const w = stage.clientWidth,
     h = stage.clientHeight;
@@ -196,6 +221,16 @@ function choose() {
   phase = 0;
   resetDelta();
   const n = $("clip").selectedIndex;
+  floorTime = 0;
+  const meta = current.getObjectByName("ForgeRig")?.userData?.forge;
+  const code = meta?.sources?.[clips[n]?.name];
+  $("source").textContent =
+    code && code !== "reserva"
+      ? "CAPTURA HUMANA  ·  CMU " + code
+      : code === "reserva" || meta?.mocap === false
+        ? "MOVIMENTO PROCEDURAL"
+        : "";
+
   mixer?.stopAllAction();
   if (clips[n]) mixer.clipAction(clips[n]).play();
   duration = clips[n]?.duration || (n === 1 ? 1 : 3);
@@ -214,10 +249,10 @@ function choose() {
 
     const zoom =
       {
-        Ataque: 0.68,
-        Salto: 0.71,
+        Ataque: 0.6,
+        Salto: 0.69,
         Defesa: 0.85,
-        Corrida: 0.77,
+        Corrida: 0.75,
         Caminhada: 0.88,
         Impacto: 0.85,
       }[clips[n]?.name] || 0.94;
@@ -268,7 +303,7 @@ function mount(root, name, animations = [], demo = null, generated = false) {
   container.add(offset);
   container.scale.setScalar(factor);
   scene.add(container);
-  grid.position.y = (-d.y * factor) / 2 - 0.01;
+  grid.position.y = (-d.y * factor) / 2 - 0.001;
   let boneCount = 0;
   root.traverse((o) => {
     if (o.isBone) boneCount++;
@@ -359,6 +394,7 @@ async function importModel(file, bundled = false) {
       if (o.isMesh) count += o.geometry.attributes.position.count;
       if (o.isSkinnedMesh) skinned = true;
     });
+    edits = {};
     original = null;
     assetName = file.name;
     mount(glb.scene, file.name, glb.animations);
@@ -392,7 +428,7 @@ async function importModel(file, bundled = false) {
       $("restore").hidden = true;
       $("params").open = true;
       $("generate").hidden = false;
-      if ($("auto").checked && count >= 50) animate();
+      if ($("auto").checked && count >= 50) animate($("review").checked);
       else
         notice(
           count < 50
@@ -441,17 +477,28 @@ $("time").oninput = () => {
 };
 let last = performance.now();
 function draw(now) {
-  if (playing)
-    phase =
-      (phase +
-        (Math.min(0.1, (now - last) / 1000) * +$("speed").value) / duration) %
-      1;
+  const step =
+    (Math.min(0.12, (now - last) / 1000) * +$("speed").value) / duration;
+  if (playing) {
+    phase = (phase + step) % 1;
+    floorTime += step;
+  } else floorTime = Math.floor(floorTime) + phase;
   last = now;
-  pose(phase);
+  if (!editing) pose(phase);
+  const travel =
+    current.getObjectByName("ForgeRig")?.userData?.forge?.distances?.[
+      clips[$("clip").selectedIndex]?.name
+    ] || 0;
+  grid.position.z =
+    -((floorTime * travel * container.scale.x) % 0.5) *
+    Math.cos(container.rotation.y);
+  grid.visible = $("ground").checked;
+  belt.visible = travel > 0;
   const n = +$("count").value,
     i = Math.floor(phase * n);
   $("time").value = i;
   $("frame").textContent = i + 1 + "/" + n;
+  if (editing) layoutJoints();
   renderer.render(scene, camera);
   requestAnimationFrame(draw);
 }
@@ -644,3 +691,260 @@ for (const [id, btn] of [
     }
   };
 }
+
+// Put skinned nodes directly under the scene for viewers that ignore parent transforms.
+function cleanGLB(buffer) {
+  const header = new DataView(buffer),
+    n = header.getUint32(12, true);
+  const json = JSON.parse(
+    new TextDecoder().decode(new Uint8Array(buffer, 20, n)),
+  );
+  const scene = json.scenes[json.scene ?? 0];
+  for (const id of [...scene.nodes]) {
+    const node = json.nodes[id];
+    if (
+      node.name !== "ForgeRig" ||
+      !node.children ||
+      node.matrix ||
+      node.translation ||
+      node.rotation ||
+      node.scale
+    )
+      continue;
+    node.children = node.children.filter((child) => {
+      if (json.nodes[child].skin == null) return true;
+      scene.nodes.push(child);
+      return false;
+    });
+  }
+  const data = new TextEncoder().encode(JSON.stringify(json)),
+    pad = (data.length + 3) & ~3;
+  const bytes = new Uint8Array(buffer.byteLength - n + pad);
+  bytes.set(new Uint8Array(buffer, 0, 20));
+  bytes.fill(32, 20, 20 + pad);
+  bytes.set(data, 20);
+  bytes.set(new Uint8Array(buffer, n + 20), 20 + pad);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(8, bytes.length, true);
+  view.setUint32(12, pad, true);
+  return bytes.buffer;
+}
+
+const svgNS = "http://www.w3.org/2000/svg";
+const layer = document.createElementNS(svgNS, "svg");
+layer.id = "jointLayer";
+stage.appendChild(layer);
+layer.style.display = "none";
+let points = {},
+  markers = [],
+  segments = [],
+  profileView = false,
+  selected = "",
+  drag = null,
+  oldState;
+const jointLabels = {
+  Quadril: "Quadril",
+  Pescoco: "Pescoço",
+  Braco: "Ombro",
+  Cotovelo: "Cotovelo",
+  Mao: "Punho",
+  Joelho: "Joelho",
+  Pe: "Tornozelo",
+};
+const jointNames = [
+  "Quadril",
+  "Pescoco",
+  ...["E", "D"].flatMap((s) =>
+    ["Braco", "Cotovelo", "Mao", "Joelho", "Pe"].map((k) => k + s),
+  ),
+];
+function label(name) {
+  return (
+    jointLabels[name] || jointLabels[name.slice(0, -1)] + " " + name.slice(-1)
+  );
+}
+function openJoints() {
+  if (!rigged) {
+    if (!animate()) return;
+  }
+  oldState = {
+    pos: camera.position.clone(),
+    zoom: camera.zoom,
+    flip: container.rotation.y,
+    playing,
+    phase,
+    idx: $("clip").selectedIndex,
+  };
+  points = structuredClone(bindPoints);
+  editing = true;
+  play(false);
+  mixer.stopAllAction();
+  helper.visible = false;
+  container.rotation.y = 0;
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
+  orbit.enabled = false;
+  $("jointBar").hidden = false;
+  document.body.classList.add("adjust");
+  $("openFile").disabled = true;
+  stage.scrollIntoView({ block: "start" });
+  layer.style.display = "block";
+  setupMarkers(false);
+  resize();
+}
+function setupMarkers(side) {
+  profileView = side;
+  drag = null;
+  selected = "";
+  view(side ? -7 : 0, 0, side ? 0 : 7);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  layer.replaceChildren();
+  markers = [];
+  segments = [];
+  for (const [u, v] of [
+    ["Quadril", "Pescoco"],
+    ...["E", "D"].flatMap((s) => [
+      ["Pescoco", "Braco" + s],
+      ["Braco" + s, "Cotovelo" + s],
+      ["Cotovelo" + s, "Mao" + s],
+      ["Quadril", "Joelho" + s],
+      ["Joelho" + s, "Pe" + s],
+    ]),
+  ]) {
+    const l = document.createElementNS(svgNS, "line");
+    layer.append(l);
+    segments.push({ u, v, l });
+  }
+  for (const name of jointNames) {
+    const dot = document.createElementNS(svgNS, "circle");
+    dot.setAttribute("r", innerWidth < 760 ? 9 : 8);
+    dot.dataset.joint = name;
+    dot.setAttribute("aria-label", label(name));
+    if (name.endsWith("D")) dot.style.fill = "#ffc276";
+    dot.onpointerdown = (e) => {
+      e.preventDefault();
+      selected = name;
+      layer.setPointerCapture(e.pointerId);
+      drag = {
+        name,
+        x: e.clientX,
+        y: e.clientY,
+        start: points[name].slice(),
+        id: e.pointerId,
+      };
+      $("jointInfo").textContent = label(name) + " · arraste e confirme";
+    };
+    layer.append(dot);
+    markers.push({ name, dot });
+  }
+  $("jointInfo").textContent =
+    "Arraste as juntas · verde: esquerda · laranja: direita";
+  layoutJoints();
+}
+function layoutJoints() {
+  const size = Math.min(stage.clientHeight, stage.clientWidth);
+  Object.assign(layer.style, {
+    width: size + "px",
+    height: size + "px",
+    left: (stage.clientWidth - size) / 2 + "px",
+    top: (stage.clientHeight - size) / 2 + "px",
+  });
+  current.updateWorldMatrix(true, false);
+  const xy = {};
+  for (const { name, dot } of markers) {
+    const v = new T.Vector3()
+      .fromArray(points[name])
+      .applyMatrix4(current.matrixWorld)
+      .project(camera);
+    const x = ((1 + v.x) * size) / 2,
+      y = ((1 - v.y) * size) / 2;
+    xy[name] = [x, y];
+    dot.setAttribute("cx", x);
+    dot.setAttribute("cy", y);
+    dot.dataset.selected = String(selected === name);
+  }
+  for (const { u, v, l } of segments)
+    for (const [k, name] of [u, v].entries()) {
+      l.setAttribute("x" + (k + 1), xy[name][0]);
+      l.setAttribute("y" + (k + 1), xy[name][1]);
+    }
+}
+layer.onpointermove = (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const p = points[drag.name],
+    k = profileView ? 2 : 0,
+    rate = 2 / (layer.getBoundingClientRect().width * container.scale.x);
+  p[k] = T.MathUtils.clamp(
+    drag.start[k] + (e.clientX - drag.x) * rate,
+    -0.6,
+    0.6,
+  );
+  p[1] = T.MathUtils.clamp(
+    drag.start[1] - (e.clientY - drag.y) * rate,
+    0.02,
+    0.98,
+  );
+  layoutJoints();
+};
+layer.onpointerup = layer.onpointercancel = () => {
+  drag = null;
+};
+function closeJoints() {
+  editing = false;
+  layer.style.display = "none";
+  $("jointBar").hidden = true;
+  document.body.classList.remove("adjust");
+  $("openFile").disabled = false;
+  orbit.enabled = true;
+  container.rotation.y = oldState.flip;
+  camera.position.copy(oldState.pos);
+  $("clip").selectedIndex = oldState.idx;
+  choose();
+  phase = oldState.phase;
+  play(oldState.playing);
+  helper.visible = $("bones").checked;
+  camera.zoom = oldState.zoom;
+  camera.updateProjectionMatrix();
+  orbit.update();
+  resize();
+}
+$("jOpen").onclick = openJoints;
+$("jFront").onclick = () => setupMarkers(false);
+$("jSide").onclick = () => setupMarkers(true);
+$("jCancel").onclick = closeJoints;
+$("jReset").onclick = () => {
+  points = structuredClone(bindPoints);
+  layoutJoints();
+};
+$("jConfirm").onclick = () => {
+  const next = {};
+  for (const name of jointNames) {
+    if (
+      points[name].some(
+        (value, k) => Math.abs(value - bindPoints[name][k]) > 1e-6,
+      )
+    )
+      next[name] = points[name].slice();
+  }
+  const prev = edits;
+  closeJoints();
+  edits = { ...edits, ...next };
+  if (!animate()) edits = prev;
+};
+$("reserve").onchange = () => {
+  if (!rigged || !original) return;
+  if (
+    (undoStack.length || clips.length > 7) &&
+    !confirm(
+      "Trocar o conjunto de movimentos recria os clipes. Continuar sem salvar as edições?",
+    )
+  ) {
+    $("reserve").checked = !$("reserve").checked;
+    return;
+  }
+  animate();
+};
+$("profile").onchange = () => {
+  edits = {};
+};
