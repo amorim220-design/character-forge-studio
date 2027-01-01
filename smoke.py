@@ -1,0 +1,42 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from PIL import Image
+import json,struct,shutil
+from tempfile import TemporaryDirectory
+
+def triangle():
+    data=struct.pack('<9f',-1,-1,0,1,-1,0,0,1,0)
+    doc=dict(asset=dict(version="2.0"),scene=0,scenes=[dict(nodes=[0])],
+             nodes=[dict(mesh=0)],meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],
+             buffers=[dict(byteLength=36)],bufferViews=[dict(buffer=0,byteLength=36)],
+             accessors=[dict(bufferView=0,componentType=5126,count=3,type="VEC3",min=[-1,-1,0],max=[1,1,0])])
+    js=json.dumps(doc).encode()
+    js+=b' '*(-len(js)%4)
+    return struct.pack('<4sIII4s',b'glTF',2,28+len(js)+36,len(js),b'JSON')+js+struct.pack('<I4s',36,b'BIN\0')+data
+
+with sync_playwright() as p, TemporaryDirectory() as folder:
+    browser=p.chromium.launch(executable_path=shutil.which("chromium"),args=["--enable-unsafe-swiftshader","--no-sandbox"])
+    page=browser.new_page()
+    page.on('pageerror',lambda e:print(e))
+    page.goto(Path('dist/CharacterForge.html').resolve().as_uri())
+    page.wait_for_selector("canvas",timeout=8000)
+    page.select_option('#clip',label='Marcha')
+    page.click('#side')
+    page.select_option('#size',label='256')
+    def export(button,size):
+        with page.expect_download(timeout=15000) as download:
+            page.click(button)
+        path=Path(folder)/'test.png'
+        download.value.save_as(path)
+        im=Image.open(path).convert('RGBA')
+        assert im.size==(size,size) and im.getpixel((0,0))[3]==0 and im.getbbox()
+        x,y,r,b=im.getbbox()
+        assert min(x,y,size-r,size-b)>0
+        print(button,im.size,im.getbbox())
+        return im
+    sheet=export('#sheet',1024)
+    assert len({sheet.crop((256*i,0,256*(i+1),256)).tobytes() for i in range(4)})>1
+    page.set_input_files('#file',dict(name='triangle.glb',mimeType='model/gltf-binary',buffer=triangle()))
+    page.wait_for_selector('text=triangle.glb',timeout=5000)
+    export('#still',256)
+    browser.close()

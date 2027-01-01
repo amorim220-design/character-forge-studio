@@ -92,7 +92,7 @@ $("clip").onchange = choose;
 function mount(root, name, animations = [], demo = null) {
   const box = new T.Box3().setFromObject(root, true),
     d = box.getSize(new T.Vector3());
-  const factor = 2.55 / Math.max(d.x, d.y, d.z);
+  const factor = 1.65 / Math.max(d.x, d.y, d.z);
   if (!Number.isFinite(factor)) throw Error("Modelo vazio");
   if (container) {
     scene.remove(container);
