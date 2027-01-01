@@ -70,3 +70,8 @@ No perfil do samurai, 15 ossos adicionais dão movimento ao cabelo e às pontas 
 ## Folha de sprite 2.5D · 0.4.1
 
 O botão **Preset 2.5D lateral** coloca a câmera de lado, 512 px por quadro e 16 quadros por ciclo. **Baixar folha PNG + JSON** entrega a folha transparente e um JSON com o mesmo nome: clipe, tamanho e retângulo de cada quadro, colunas/linhas, duração, FPS do ciclo, distância por ciclo (`distancePerCycle`, quando o clipe é Forge) e `anchor`, cuja coordenada `y` é a linha do chão dentro de cada quadro (0 = topo, 1 = base) para alinhar o personagem pelo pé no jogo.
+
+
+## Modo 2D por partes (sem GLB)
+
+Abra **partes2d.html**. Importe uma folha com as partes do personagem separadas (fundo verde ou transparente): cabeça, tronco, braços, antebraços, mãos, coxas, canelas, botas, arma. O recorte remove o verde, nomeia as partes (lista editável) e monta a marionete com juntas e pivôs ajustáveis por toque. Animações embutidas: parado, andar, correr, pular, golpe de espada e golpe de giro, com balanço de cachecol e cabelo. **Baixar folha PNG + JSON** exporta a animação escolhida em 16 quadros de 512 px com âncora do pé, pronta para jogo 2.5D.
