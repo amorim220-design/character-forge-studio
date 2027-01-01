@@ -22,6 +22,14 @@ function refresh() {
 $("sh").oninput = $("hp").oninput = refresh;
 refresh();
 
+function notice(message = "") {
+  $("notice").hidden = !message;
+  $("notice").textContent = message;
+}
+$("generate").onclick = animate;
+$("auto").onchange = () => {
+  if ($("auto").checked && original && !rigged) animate();
+};
 function animate() {
   try {
     const data = autorig(
@@ -36,6 +44,7 @@ function animate() {
     $("side").click();
   } catch (err) {
     console.error(err);
+    notice("Não foi possível animar. " + err.message);
     $("report").textContent = err.message;
     $("params").open = true;
   }
@@ -243,6 +252,9 @@ function mount(root, name, animations = [], demo = null, generated = false) {
     helper.material.transparent = true;
     scene.add(helper);
   }
+  notice();
+  $("generate").hidden = !original || generated;
+  if (original && !generated) notice("Modelo original. Toque em Animar agora para criar os movimentos.");
   panel.hidden = !original;
   $("restore").hidden = !generated;
   $("glb").hidden = !generated;
@@ -296,6 +308,10 @@ $("file").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   e.target.value = "";
+  await importModel(file);
+};
+async function importModel(file, bundled=false) {
+  notice("Abrindo o personagem…");
   try {
     const manager = new T.LoadingManager();
     manager.setURLModifier((url) => {
@@ -314,7 +330,16 @@ $("file").onchange = async (e) => {
     original = null;
     assetName = file.name;
     mount(glb.scene, file.name, glb.animations);
-    if (!glb.animations.length && !skinned && count >= 50) {
+    if (glb.animations.length && (bundled || current.getObjectByName("ForgeRig"))) {
+      const walk = clips.findIndex(c => c.name === "Caminhada");
+      if (walk >= 0) {
+        $("clip").selectedIndex = walk;
+        choose();
+        $("side").click();
+      }
+      if (bundled) $("glb").hidden = false;
+    }
+    if (!glb.animations.length && count > 0) {
       original = glb.scene;
       const d = new T.Box3().setFromObject(original).getSize(new T.Vector3());
       $("profile").value =
@@ -331,14 +356,20 @@ $("file").onchange = async (e) => {
       panel.hidden = false;
       $("restore").hidden = true;
       $("params").open = true;
-      if ($("auto").checked) animate();
+      $("generate").hidden = false;
+      if ($("auto").checked && count >= 50) animate();
+      else notice(count < 50 ? "Poucos vértices para identificar um corpo. Use um humanoide em pé." : "Animação automática desligada. Toque em Animar agora.");
+      if (skinned && rigged) notice("O esqueleto sem movimentos foi substituído nesta cópia. O original foi preservado.");
+    } else if (!glb.animations.length) {
+      notice("O arquivo não contém uma malha de personagem.");
     }
   } catch (err) {
     console.warn(err);
     status.textContent =
       "Falha ao abrir. Use GLB autocontido sem Draco ou KTX2.";
   }
-};
+    if (status.textContent.startsWith("Falha")) notice(status.textContent);
+}
 function settings() {
   const size = +$("size").value;
   $("count").max = Math.min(48, (4096 / size) ** 2);
@@ -428,3 +459,13 @@ for (const id of ["sheet", "still"])
       () =>
         (status.textContent = "Falha na exportação. Tente reduzir o tamanho."),
     );
+
+const bundled = $("samuraiData");
+if (bundled) {
+  const bytes = Uint8Array.from(atob(bundled.textContent.trim()), c=>c.charCodeAt(0));
+  bundled.remove();
+  $("openFile").disabled = $("demo").disabled = true;
+  importModel(new File([bytes], "Samurai.glb"), true).finally(() => {
+    $("openFile").disabled = $("demo").disabled = false;
+  });
+}

@@ -1,4 +1,4 @@
-# Character Forge Studio · 0.2.0
+# Character Forge Studio · 0.2.1
 
 Transforme um GLB humanoide estático em um personagem com esqueleto, sete movimentos e sprites transparentes. O processamento ocorre no navegador com WebGL 2. O arquivo original permanece intacto.
 
@@ -15,7 +15,7 @@ Transforme um GLB humanoide estático em um personagem com esqueleto, sete movim
 
 - O cálculo automático usa proporções, conexões entre triângulos e distribuição de pesos entre até quatro ossos por vértice. A altura é normalizada para uma unidade. O movimento ocorre no lugar.
 - Use um humanoide em pé, eixo Y para cima, centrado, com membros separados e voltado para +Z. O perfil do samurai compensa sua orientação específica. A seleção automática desse perfil usa dimensões e número de vértices. Confira a seleção em modelos diferentes.
-- O modelo deve ser autocontido, com pelo menos 50 vértices. Há suporte a Meshopt. Draco, KTX2, instâncias e morph targets não são suportados pelo gerador. Modelos que já têm esqueleto ou animações preservam a reprodução original.
+- O modelo deve ser autocontido, com pelo menos 50 vértices. Há suporte a Meshopt. Draco, KTX2 e instâncias não são suportados pelo gerador. Arquivos com animações conservam os clipes. Na ausência de clipes, o programa usa a pose visível e substitui os ossos e morph targets na cópia animada.
 - Malhas fundidas, acessórios e poses assimétricas podem gerar estiramento e interseções. Não há física independente do tecido, edição individual de pesos ou animação facial. O processamento de modelos grandes pode levar alguns segundos e consumir bastante memória.
 - Para inspecionar um arquivo sem animar, desmarque a opção automática antes da importação.
 
@@ -24,3 +24,7 @@ Transforme um GLB humanoide estático em um personagem com esqueleto, sete movim
 Com Python, Pillow, Playwright e Chromium no PATH, rode `python smoke.py` depois do build. Para testar criação e reimportação do esqueleto, use `python smoke.py caminho/modelo.glb` com um humanoide estático. Os modelos de teste particulares não são versionados.
 
 Three.js e Meshopt são incluídos no HTML. Consulte THREE-LICENSE.txt e MESHOPT-LICENSE.txt.
+
+### Edição com personagem incorporado
+
+Use `npm run build -- caminho/Samurai-Animado.glb` para gerar também dist/CharacterForge-Samurai.html. O arquivo HTML inclui o modelo escolhido e abre em Caminhada quando esse clipe existe. Se a importação automática estiver desligada, use **Animar agora** embaixo da prévia do modelo estático.

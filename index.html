@@ -272,7 +272,7 @@
       />
       <path d="M13 15 18 12 34 17 18 24 13 21Z" /></svg
     ><b>Character <em>Forge</em></b
-    ><small>STUDIO / 0.2.0</small
+    ><small>STUDIO / 0.2.1</small
     ><button class="push" id="openFile">＋ Importar GLB</button
     ><input type="file" hidden id="file" accept=".glb" />
   </header>
@@ -288,6 +288,8 @@
         </div>
       </div>
       <section id="motion">
+        <div id="notice" role="status" hidden style="margin-bottom:8px;color:#ffe299;font-size:13px"></div>
+        <button id="generate" hidden class="primary full" style="margin-bottom:10px">Animar agora</button>
         <div class="row">
           <button id="play">Ⅱ Pausar</button
           ><select aria-label="Animação" id="clip"></select
@@ -374,5 +376,6 @@
     </aside>
   </main>
   <footer role="status" id="status">Preparando visualização 3D…</footer>
+  <!--asset-->
   <!--app-->
 </html>

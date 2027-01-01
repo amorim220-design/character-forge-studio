@@ -10,16 +10,8 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
   source.traverse((m) => {
     if (m.isMesh) meshes.push(m);
   });
-  if (
-    !meshes.length ||
-    meshes.some(
-      (m) =>
-        m.isSkinnedMesh || m.isInstancedMesh || m.morphTargetInfluences?.length,
-    )
-  )
-    throw Error(
-      "Use um humanoide estático sem esqueleto, instâncias ou morph targets.",
-    );
+  if (!meshes.length || meshes.some(m => m.isInstancedMesh))
+    throw Error("Use uma malha humanoide sem instâncias.");
   const box = new T.Box3().setFromObject(source, true),
     center = box.getCenter(V()),
     h = box.max.y - box.min.y;
@@ -131,6 +123,19 @@ export function autorig(source, profile, hip = 0.49, shoulder = 0.735) {
         for (let j = 0; j < a.itemSize; j++)
           f.setComponent(i, j, a.getComponent(i, j));
       g.setAttribute(key, f);
+    }
+    // Bake the visible pose into a copy before replacing an empty rig.
+    if (m.isSkinnedMesh || m.morphTargetInfluences?.length) {
+      const attr = g.attributes.position, v = V();
+      for (let i=0; i<attr.count; i++) {
+        m.getVertexPosition(i, v);
+        attr.setXYZ(i, v.x, v.y, v.z);
+      }
+      g.morphAttributes = {};
+      g.deleteAttribute("skinIndex");
+      g.deleteAttribute("skinWeight");
+      g.deleteAttribute("tangent");
+      g.computeVertexNormals();
     }
     g.applyMatrix4(norm.clone().multiply(m.matrixWorld));
     if (!g.attributes.normal) g.computeVertexNormals();
