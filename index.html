@@ -1,24 +1,265 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Character Forge Studio</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#101214;color:#edeff2;font:14px system-ui;--mint:#86efcb;--line:#303439;--mut:#a4acb7}
-header,footer,.row{display:flex;align-items:center;gap:12px}header{padding:0 3vw;height:72px;border-bottom:1px solid var(--line);background:#191c20}b{font-size:18px;letter-spacing:-.6px}em{color:var(--mint);font-style:normal}small,.tag{font:11px monospace;letter-spacing:1px;color:var(--mut)}.push{margin-left:auto}
-main{display:grid;grid-template-columns:1fr 312px;min-height:570px;height:calc(100dvh - 110px)}
-article{display:grid;grid-template-rows:1fr auto;min-width:0}#stage{position:relative;background:radial-gradient(ellipse at 50% 45%,#39434a,#171b20 75%);overflow:hidden}
-canvas{position:absolute;width:100%;height:100%;touch-action:none}.overlay{position:absolute;left:22px;top:22px;right:22px;pointer-events:none}h2{margin:6px 0;font-size:19px;overflow-wrap:anywhere}.hint{position:absolute;bottom:16px;left:20px;color:#bac2cb;font-size:12px;pointer-events:none}
-aside,section{background:#1a1d21;padding:22px;border:1px solid var(--line);overflow:auto}section{overflow:visible}
-h3{margin:0 0 18px;font-size:15px}label{display:block;color:#bcc4cc;font-size:13px;margin:15px 0 7px}
-button,select{font:inherit;background:#252a30;color:inherit;padding:10px 13px;border:1px solid #394047;border-radius:7px;cursor:pointer}button:hover{border-color:var(--mint)}select,.full{width:100%}button.primary{background:var(--mint);color:#10261f;font-weight:650;border-color:transparent}
-hr{border:0;border-top:1px solid var(--line);margin:22px 0}input{accent-color:var(--mint);cursor:pointer}input[type=range]{width:100%;margin:10px 0}output{float:right;color:var(--mint);font:13px monospace}p,footer{color:var(--mut);font-size:12px;line-height:1.6}footer{padding:8px 3vw}#frame{margin-left:auto;font:13px monospace;color:var(--mint)}#play{min-width:100px}.row>*{min-width:0}
-@media(max-width:760px){main{display:block;height:auto}#stage{height:55dvh;min-height:300px}header small,.hint{display:none}header{height:62px}b{font-size:15px}button{padding:9px}section{padding:14px}aside{overflow:visible}}
-</style>
-<header><svg width="33" height="36" viewBox="0 0 36 36" fill="#86efcb"><path d="M18 0 34 9 27 13 18 8 9 13 9 23 18 28 27 23 34 27 18 36 2 27 2 9Z"/><path d="M13 15 18 12 34 17 18 24 13 21Z"/></svg><b>Character <em>Forge</em></b><small>STUDIO / 0.1</small><button class="push" id="openFile">＋ Importar GLB</button><input type=file hidden id="file" accept=".glb"></header>
-<main><article><div id="stage"><div class="overlay"><small>VISTA 3D</small><h2 id="model">Sentinela 01</h2></div><div class="hint">Arraste para girar · Use a roda ou a pinça para aproximar</div></div>
-<section><div class="row"><button id="play">Ⅱ Pausar</button><select aria-label="Animação" id="clip"></select><span id="frame"></span></div><input aria-label="Quadro" type="range" id="time" min="0" value="0"></section></article>
-<aside><h3>Câmera ortográfica</h3><div class="row"><button id="front">Frente</button><button id="side">Lateral</button><button id="angle">¾</button></div>
-<label>Zoom <output id="zoomOut"></output></label><input type=range id="zoom" min="40" max="220" value="100">
-<hr><h3>Exportar sprites</h3>
-<label for="size">Tamanho por quadro</label><select id="size"><option>256</option><option selected>512</option><option>1024</option></select>
-<label for="count">Quadros por ciclo <output id="amount"></output></label><input type=range id="count" min="1" max="48" value="16">
-<p id="dims"></p><button class="primary full" id="sheet">↓ Baixar folha PNG</button><p><button class="full" id="still">Baixar quadro atual</button></p>
-<hr><button class="full" id="demo">Restaurar demonstração</button><p>Use um GLB com texturas incorporadas. Os arquivos ficam no seu dispositivo.</p></aside></main>
-<footer role="status" id="status">Preparando visualização 3D…</footer><!--app--></html>
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Character Forge Studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #101214;
+      color: #edeff2;
+      font: 14px system-ui;
+      --mint: #86efcb;
+      --line: #303439;
+      --mut: #a4acb7;
+    }
+    header,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      padding: 0 3vw;
+      height: 72px;
+      border-bottom: 1px solid var(--line);
+      background: #191c20;
+    }
+    b {
+      font-size: 18px;
+      letter-spacing: -0.6px;
+    }
+    em {
+      color: var(--mint);
+      font-style: normal;
+    }
+    small,
+    .tag {
+      font: 11px monospace;
+      letter-spacing: 1px;
+      color: var(--mut);
+    }
+    .push {
+      margin-left: auto;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 312px;
+      min-height: 570px;
+      height: calc(100dvh - 110px);
+    }
+    article {
+      display: grid;
+      grid-template-rows: 1fr auto;
+      min-width: 0;
+    }
+    #stage {
+      position: relative;
+      background: radial-gradient(ellipse at 50% 45%, #39434a, #171b20 75%);
+      overflow: hidden;
+    }
+    canvas {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .overlay {
+      position: absolute;
+      left: 22px;
+      top: 22px;
+      right: 22px;
+      pointer-events: none;
+    }
+    h2 {
+      margin: 6px 0;
+      font-size: 19px;
+      overflow-wrap: anywhere;
+    }
+    .hint {
+      position: absolute;
+      bottom: 16px;
+      left: 20px;
+      color: #bac2cb;
+      font-size: 12px;
+      pointer-events: none;
+    }
+    aside,
+    section {
+      background: #1a1d21;
+      padding: 22px;
+      border: 1px solid var(--line);
+      overflow: auto;
+    }
+    section {
+      overflow: visible;
+    }
+    h3 {
+      margin: 0 0 18px;
+      font-size: 15px;
+    }
+    label {
+      display: block;
+      color: #bcc4cc;
+      font-size: 13px;
+      margin: 15px 0 7px;
+    }
+    button,
+    select {
+      font: inherit;
+      background: #252a30;
+      color: inherit;
+      padding: 10px 13px;
+      border: 1px solid #394047;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: var(--mint);
+    }
+    select,
+    .full {
+      width: 100%;
+    }
+    button.primary {
+      background: var(--mint);
+      color: #10261f;
+      font-weight: 650;
+      border-color: transparent;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 22px 0;
+    }
+    input {
+      accent-color: var(--mint);
+      cursor: pointer;
+    }
+    input[type="range"] {
+      width: 100%;
+      margin: 10px 0;
+    }
+    output {
+      float: right;
+      color: var(--mint);
+      font: 13px monospace;
+    }
+    p,
+    footer {
+      color: var(--mut);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    footer {
+      padding: 8px 3vw;
+    }
+    #frame {
+      margin-left: auto;
+      font: 13px monospace;
+      color: var(--mint);
+    }
+    #play {
+      min-width: 100px;
+    }
+    .row > * {
+      min-width: 0;
+    }
+    @media (max-width: 760px) {
+      main {
+        display: block;
+        height: auto;
+      }
+      #stage {
+        height: 55dvh;
+        min-height: 300px;
+      }
+      header small,
+      .hint {
+        display: none;
+      }
+      header {
+        height: 62px;
+      }
+      b {
+        font-size: 15px;
+      }
+      button {
+        padding: 9px;
+      }
+      section {
+        padding: 14px;
+      }
+      aside {
+        overflow: visible;
+      }
+    }
+  </style>
+  <header>
+    <svg width="33" height="36" viewBox="0 0 36 36" fill="#86efcb">
+      <path
+        d="M18 0 34 9 27 13 18 8 9 13 9 23 18 28 27 23 34 27 18 36 2 27 2 9Z"
+      />
+      <path d="M13 15 18 12 34 17 18 24 13 21Z" /></svg
+    ><b>Character <em>Forge</em></b
+    ><small>STUDIO / 0.1</small
+    ><button class="push" id="openFile">＋ Importar GLB</button
+    ><input type="file" hidden id="file" accept=".glb" />
+  </header>
+  <main>
+    <article>
+      <div id="stage">
+        <div class="overlay">
+          <small>VISTA 3D</small>
+          <h2 id="model">Sentinela 01</h2>
+        </div>
+        <div class="hint">
+          Arraste para girar · Use a roda ou a pinça para aproximar
+        </div>
+      </div>
+      <section>
+        <div class="row">
+          <button id="play">Ⅱ Pausar</button
+          ><select aria-label="Animação" id="clip"></select
+          ><span id="frame"></span>
+        </div>
+        <input aria-label="Quadro" type="range" id="time" min="0" value="0" />
+      </section>
+    </article>
+    <aside>
+      <h3>Câmera ortográfica</h3>
+      <div class="row">
+        <button id="front">Frente</button><button id="side">Lateral</button
+        ><button id="angle">¾</button>
+      </div>
+      <label>Zoom <output id="zoomOut"></output></label
+      ><input type="range" id="zoom" min="40" max="220" value="100" />
+      <hr />
+      <h3>Exportar sprites</h3>
+      <label for="size">Tamanho por quadro</label
+      ><select id="size">
+        <option>256</option>
+        <option selected>512</option>
+        <option>1024</option>
+      </select>
+      <label for="count">Quadros por ciclo <output id="amount"></output></label
+      ><input type="range" id="count" min="1" max="48" value="16" />
+      <p id="dims"></p>
+      <button class="primary full" id="sheet">↓ Baixar folha PNG</button>
+      <p><button class="full" id="still">Baixar quadro atual</button></p>
+      <hr />
+      <button class="full" id="demo">Restaurar demonstração</button>
+      <p>
+        Use um GLB com texturas incorporadas. Os arquivos ficam no seu
+        dispositivo.
+      </p>
+    </aside>
+  </main>
+  <footer role="status" id="status">Preparando visualização 3D…</footer>
+  <!--app-->
+</html>
