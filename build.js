@@ -16,6 +16,6 @@ fs.writeFileSync(
     .readFileSync("index.html", "utf8")
     .replace(
       "<!--app-->",
-      () => "<script>\n/*"+fs.readFileSync("THREE-LICENSE.txt","utf8")+"*/\n" + js.replaceAll("</script", "<\\/script") + "</script>",
+      () => "<script>\n/*"+fs.readFileSync("THREE-LICENSE.txt","utf8")+ "\n" + fs.readFileSync("MESHOPT-LICENSE.txt","utf8")+"*/\n" + js.replaceAll("</script", "<\\/script") + "</script>",
     ),
 );

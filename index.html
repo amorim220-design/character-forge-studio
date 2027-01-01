@@ -207,7 +207,7 @@
       />
       <path d="M13 15 18 12 34 17 18 24 13 21Z" /></svg
     ><b>Character <em>Forge</em></b
-    ><small>STUDIO / 0.1</small
+    ><small>STUDIO / 0.1.1</small
     ><button class="push" id="openFile">＋ Importar GLB</button
     ><input type="file" hidden id="file" accept=".glb" />
   </header>
@@ -237,6 +237,7 @@
         <button id="front">Frente</button><button id="side">Lateral</button
         ><button id="angle">¾</button>
       </div>
+      <p><button class="full" id="flip">Girar modelo 180°</button></p>
       <label>Zoom <output id="zoomOut"></output></label
       ><input type="range" id="zoom" min="40" max="220" value="100" />
       <hr />
@@ -255,7 +256,7 @@
       <hr />
       <button class="full" id="demo">Restaurar demonstração</button>
       <p>
-        Use um GLB com texturas incorporadas. Os arquivos ficam no seu
+        GLB com texturas incorporadas e suporte a Meshopt. Os arquivos ficam no seu
         dispositivo.
       </p>
     </aside>

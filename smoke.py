@@ -39,4 +39,12 @@ with sync_playwright() as p, TemporaryDirectory() as folder:
     page.set_input_files('#file',dict(name='triangle.glb',mimeType='model/gltf-binary',buffer=triangle()))
     page.wait_for_selector('text=triangle.glb',timeout=5000)
     export('#still',256)
+    import sys
+    if len(sys.argv) > 1:
+        asset = Path(sys.argv[1]).resolve()
+        page.set_input_files("#file", asset)
+        page.wait_for_function("name => document.querySelector('#model').textContent === name", arg=asset.name)
+        page.click("#front")
+        page.click("#flip")
+        export("#still",256)
     browser.close()

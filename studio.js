@@ -1,6 +1,7 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { sentinel } from "./sentinel.js";
 const $ = (id) => document.getElementById(id),
   stage = $("stage"),
@@ -37,6 +38,7 @@ function view(x, y, z) {
 $("front").onclick = () => view(0, 0, 7);
 $("side").onclick = () => view(-7, 0, 0);
 $("angle").onclick = () => view(4, 1, 7);
+$("flip").onclick = () => { container.rotation.y = container.rotation.y ? 0 : Math.PI; };
 scene.add(new T.HemisphereLight(0xf1faff, 0x78849b, 1.7));
 for (const [x, y, z, c, i] of [
   [4, 6, 5, 0xffebdb, 2.3],
@@ -134,7 +136,7 @@ function mount(root, name, animations = [], demo = null) {
     ? "Demonstração local · 2 animações"
     : clips.length
       ? clips.length + " animações carregadas"
-      : "GLB carregado sem animações.";
+      : "Modelo carregado em pose estática. Este GLB não contém animações.";
 }
 $("demo").onclick = () => {
   const b = sentinel();
@@ -152,7 +154,7 @@ $("file").onchange = async (e) => {
       if (!/^(blob:|data:)/.test(url)) throw Error("Recurso externo");
       return url;
     });
-    const glb = await new GLTFLoader(manager).parseAsync(
+    const glb = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(
       await file.arrayBuffer(),
       "",
     );
@@ -160,7 +162,7 @@ $("file").onchange = async (e) => {
   } catch (err) {
     console.warn(err);
     status.textContent =
-      "Falha ao abrir. Use GLB autocontido sem Draco, Meshopt ou KTX2.";
+      "Falha ao abrir. Use GLB autocontido sem Draco ou KTX2.";
   }
 };
 function settings() {
