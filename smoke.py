@@ -35,7 +35,17 @@ with sync_playwright() as p, TemporaryDirectory() as folder:
         assert min(x,y,size-r,size-b)>0
         print(button,im.size,im.getbbox())
         return im
+    downloads=[]
+    page.on('download',lambda d:downloads.append(d))
     sheet=export('#sheet',1024)
+    page.wait_for_timeout(500)
+    assert len(downloads)>=2, downloads
+    meta_path=Path(folder)/'sheet.json'
+    downloads[-1].save_as(meta_path)
+    meta=json.loads(meta_path.read_text())
+    assert meta['frames']==16 and meta['columns']==4 and len(meta['rects'])==16
+    assert 0<meta['anchor']['y']<1 and meta['fps']>0
+    print('sheet json',meta['clip'],meta['fps'],meta['anchor'])
     assert len({sheet.crop((256*i,0,256*(i+1),256)).tobytes() for i in range(4)})>1
     page.set_input_files('#file',dict(name='triangle.glb',mimeType='model/gltf-binary',buffer=triangle()))
     page.wait_for_selector('text=triangle.glb',timeout=5000)
@@ -70,4 +80,8 @@ with sync_playwright() as p, TemporaryDirectory() as folder:
         page.select_option("#clip",label="Corrida")
         page.click("#side")
         export("#still",256)
+    page.set_viewport_size({'width':390,'height':844})
+    page.wait_for_timeout(300)
+    assert page.locator('canvas').first.bounding_box()['width']>0
+    print('mobile 390px ok')
     browser.close()

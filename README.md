@@ -1,4 +1,4 @@
-# Character Forge Studio · 0.4.0
+# Character Forge Studio · 0.4.1
 
 Transforme um GLB humanoide estático em um personagem com esqueleto, sete movimentos e sprites transparentes. O processamento ocorre no navegador com WebGL 2. O arquivo original permanece intacto.
 
@@ -66,3 +66,7 @@ No perfil do samurai, 15 ossos adicionais dão movimento ao cabelo e às pontas 
 - A edição com captura aceita um vídeo curto pelo botão **Capturar de vídeo**. O processamento usa os primeiros 10 segundos a 15 amostras por segundo, uma pessoa inteira de frente e sem oclusões. O reconhecimento estima direções do tronco, braços e pernas. Não reproduz dedos, expressões, objetos, contato dos pés ou trajetória no espaço. Os clipes não recebem fechamento automático do ciclo. Exporte o GLB para guardar o resultado. Os dispositivos com pouca memória podem não suportar a captura.
 - Para compilar com captura offline use `npm run build -- caminho/Samurai.glb caminho/pose.task`. Abra dist/Studio.html. O segundo arquivo é o [Pose Landmarker Lite do MediaPipe](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task), SHA-256 59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a. Consulte MEDIAPIPE-LICENSE.txt. O arquivo do personagem e o modelo de detecção ficam fora do Git.
 - Use `node verify.mjs caminho/Samurai.glb` com a exportação Forge para verificar continuidade angular e amostrar o apoio em 80 instantes por ciclo. As medidas de apoio são específicas das cadências geradas.
+
+## Folha de sprite 2.5D · 0.4.1
+
+O botão **Preset 2.5D lateral** coloca a câmera de lado, 512 px por quadro e 16 quadros por ciclo. **Baixar folha PNG + JSON** entrega a folha transparente e um JSON com o mesmo nome: clipe, tamanho e retângulo de cada quadro, colunas/linhas, duração, FPS do ciclo, distância por ciclo (`distancePerCycle`, quando o clipe é Forge) e `anchor`, cuja coordenada `y` é a linha do chão dentro de cada quadro (0 = topo, 1 = base) para alinhar o personagem pelo pé no jogo.

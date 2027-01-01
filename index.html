@@ -512,6 +512,11 @@
       ><input type="range" id="zoom" min="40" max="220" value="100" />
       <hr />
       <h3>Exportar sprites</h3>
+      <p>
+        <button class="full" id="preset25d">
+          Preset 2.5D lateral (512 px · 16 quadros)
+        </button>
+      </p>
       <label for="size">Tamanho por quadro</label
       ><select id="size">
         <option>256</option>
@@ -521,7 +526,13 @@
       <label for="count">Quadros por ciclo <output id="amount"></output></label
       ><input type="range" id="count" min="1" max="48" value="16" />
       <p id="dims"></p>
-      <button class="primary full" id="sheet">↓ Baixar folha PNG</button>
+      <button class="primary full" id="sheet">
+        ↓ Baixar folha PNG + JSON
+      </button>
+      <p>
+        O JSON traz quadros, FPS do ciclo, distância por ciclo e a âncora do
+        pé (linha do chão) para alinhar no jogo 2.5D.
+      </p>
       <p><button class="full" id="still">Baixar quadro atual</button></p>
       <hr />
       <button class="full" id="demo">Restaurar demonstração</button>

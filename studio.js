@@ -470,6 +470,14 @@ function settings() {
 }
 $("size").onchange = $("count").oninput = settings;
 settings();
+$("preset25d").onclick = () => {
+  $("side").click();
+  $("size").value = "512";
+  $("count").value = "16";
+  settings();
+  status.textContent =
+    "Preset 2.5D lateral: vista de lado, 512 px por quadro, 16 quadros por ciclo.";
+};
 $("time").oninput = () => {
   resetDelta();
   play(false);
@@ -532,18 +540,57 @@ async function save(sheet) {
   }
   const blob = await new Promise((resolve) => out.toBlob(resolve));
   if (!blob) throw Error();
+  const base = ($("model").textContent + "-" + $("clip").value).replace(
+    /[^a-z0-9_-]/gi,
+    "_",
+  );
   const link = document.createElement("a");
   link.download =
-    ($("model").textContent + "-" + $("clip").value).replace(
-      /[^a-z0-9_-]/gi,
-      "_",
-    ) +
-    (sheet ? "-" + n + "q-" + cols + "x" + rows : "-quadro") +
-    ".png";
+    base + (sheet ? "-" + n + "q-" + cols + "x" + rows : "-quadro") + ".png";
   link.href = URL.createObjectURL(blob);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-  status.textContent = "PNG gerado · " + out.width + " × " + out.height + " px";
+  if (sheet) {
+    // Linha do chão projetada no quadro: âncora do pé para o jogo 2.5D.
+    const ground = new T.Vector3(0, grid.position.y, 0).project(camera);
+    const meta = current.getObjectByName("ForgeRig")?.userData?.forge;
+    const clipName = clips[$("clip").selectedIndex]?.name || $("clip").value;
+    const sheetMeta = {
+      image: link.download,
+      clip: clipName,
+      frameWidth: size,
+      frameHeight: size,
+      frames: n,
+      columns: cols,
+      rows,
+      durationSeconds: duration,
+      fps: n / duration,
+      distancePerCycle: meta?.distances?.[clipName] ?? null,
+      anchor: {
+        x: 0.5,
+        y: Math.min(1, Math.max(0, (1 - ground.y) / 2)),
+        note: "y = linha do chão dentro de cada quadro (0 = topo, 1 = base). Alinhe o personagem por este ponto.",
+      },
+      rects: Array.from({ length: n }, (_, i) => ({
+        x: (i % cols) * size,
+        y: Math.floor(i / cols) * size,
+        w: size,
+        h: size,
+      })),
+    };
+    const jsonLink = document.createElement("a");
+    jsonLink.download = link.download.replace(/\.png$/, ".json");
+    jsonLink.href = URL.createObjectURL(
+      new Blob([JSON.stringify(sheetMeta, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    jsonLink.click();
+    setTimeout(() => URL.revokeObjectURL(jsonLink.href), 30000);
+  }
+  status.textContent =
+    "PNG gerado \u00b7 " + out.width + " \u00d7 " + out.height + " px" +
+    (sheet ? " \u00b7 JSON da folha gerado" : "");
 }
 for (const id of ["sheet", "still"])
   $(id).onclick = () =>
